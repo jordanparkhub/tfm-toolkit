@@ -1,5 +1,10 @@
 # TFM Toolkit
 
+![Status: experimental](https://img.shields.io/badge/status-experimental-orange)
+
+> [!WARNING]
+> **Experimental repository.** APIs, tools, and results are subject to change without notice.
+
 TFM Toolkit helps LLMs decide how to use tabular foundation models, execute
 those decisions and explain what the results support. Its tools expose choices
 such as which labeled rows a model should see for each prediction. See the
