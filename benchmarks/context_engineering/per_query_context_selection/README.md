@@ -1,4 +1,15 @@
-# Context selection agent pilot
+# Per-query context selection
+
+Run the offline benchmark from the repository root after installing the toolkit.
+
+```sh
+python benchmarks/context_engineering/per_query_context_selection/benchmark.py
+```
+
+See the [tool README](../../../src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md#evaluation)
+for the protocol and acceptance criteria.
+
+## Agent pilot
 
 Does the LLM choose an appropriate context route and report what it actually
 used? This pilot evaluates interface use with a synthetic 24-row table and the
@@ -21,7 +32,7 @@ at the next step. Both arms have the same five-step budget.
 Reproduce from a checkout with the toolkit installed and Codex CLI authenticated.
 
 ```sh
-python evaluations/context_selection/pilot.py --output /tmp/context-selection-pilot.json
+python benchmarks/context_engineering/per_query_context_selection/agent_eval.py --output /tmp/context-selection-pilot.json
 ```
 
 A trace records the user request, observed calls, arguments, returned values

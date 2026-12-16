@@ -1,31 +1,6 @@
-"""Replay tool calls against a bound task with offline synthetic data."""
+"""Compatibility entry point for examples/context_engineering/agent_example.py."""
 
-import json
-
-import pandas as pd
-
-from .agent import ContextPredictionTools, EligibleHistory
-from .example import ContextMean
-
-
-def main() -> None:
-    tools = ContextPredictionTools(
-        backend=ContextMean(),
-        queries=pd.DataFrame({"x": [1, 11]}),
-        history=EligibleHistory(
-            "built-in synthetic history",
-            pd.DataFrame({"x": [0, 1, 2, 10, 11, 12]}),
-            pd.Series([0, 1, 2, 100, 101, 102]),
-        ),
-    )
-    for name, arguments in [
-        ("describe_prediction_context", {}),
-        ("predict_with_context", {"policy": "full"}),
-        ("predict_with_context", {
-            "policy": "nearest", "similarity_columns": ["x"], "max_context_rows": 3,
-        }),
-    ]:
-        print(json.dumps({"tool": name, "arguments": arguments, "result": tools.call(name, arguments)}))
+from tfm_toolkit._examples.agent_example import main
 
 
 if __name__ == "__main__":

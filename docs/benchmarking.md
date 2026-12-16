@@ -29,11 +29,11 @@ latency and record request counts. Break out setup and repeated inference if
 reuse is part of the claim.
 
 Keep the protocol and success criteria in the tool's `README.md` under
-`src/tfm_toolkit/tools/`. Place the runnable comparison in `benchmark.py`
-alongside it when available. Start with a small reproducible case for
+`src/tfm_toolkit/tools/`. Place the runnable comparison in
+`benchmarks/<group>/<tool>/benchmark.py` when available. Start with a small reproducible case for
 development and CI. Use the full declared evaluation to report adoption
 results, and record the measured results separately from thresholds. Record
 data, baselines, and output terms in **Sources & license**. See
-[Per-Query Context Selection](../src/tfm_toolkit/tools/context/per_query_context_selection/README.md)
+[Per-Query Context Selection](../src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)
 for a runnable example and the [tool licensing guide](licensing.md) for the
 shared registry.

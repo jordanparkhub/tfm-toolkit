@@ -25,7 +25,7 @@ pending with the specific question and an owner.
 [U.S. Copyright Office guidance on methods and their expression](https://www.copyright.gov/circs/circ33.pdf) ·
 [GitHub guidance on repository licenses](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository)
 
-See the [reference tool's sources and license record](../src/tfm_toolkit/tools/context/per_query_context_selection/README.md#sources--license)
+See the [reference tool's sources and license record](../src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md#sources--license)
 for an in-repository example.
 
 Reference shared registry IDs for reusable assets. Keep a source local until

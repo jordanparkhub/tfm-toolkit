@@ -10,12 +10,12 @@ from tempfile import TemporaryDirectory
 import pandas as pd
 
 from tfm_toolkit import Predictor
-from tfm_toolkit.tools.context.per_query_context_selection.agent import (
+from tfm_toolkit.tools.context_engineering.per_query_context_selection import (
     ContextPredictionTools,
     EligibleHistory,
     tool_definitions,
 )
-from tfm_toolkit.tools.context.per_query_context_selection.example import ContextMean
+from tfm_toolkit.backends.demo import ContextMean
 
 
 TASKS = {

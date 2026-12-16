@@ -1,1 +1,1 @@
-"""Tools for preparing the context a model receives."""
+"""Compatibility imports for the original context tools."""

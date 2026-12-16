@@ -16,11 +16,11 @@ Status: Implemented. Model-level evaluation pending.
   error on a synthetic local signal and higher runtime. Quality and latency
   on a real TFM are pending.
 
-The [example](example.py) compares full context with per-query selection.
+The [example](../../../../../examples/context_engineering/nearest_context.py) compares full context with per-query selection.
 Run it after installing the toolkit.
 
 ```sh
-python -m tfm_toolkit.tools.context.per_query_context_selection.example
+python examples/context_engineering/nearest_context.py
 ```
 
 ### Use your own data
@@ -39,7 +39,7 @@ import pandas as pd
 
 from tfm_toolkit import Predictor
 from tfm_toolkit.backends import Causilo
-from tfm_toolkit.tools.context.per_query_context_selection import NearestContext
+from tfm_toolkit.context_engineering import NearestContext
 
 X_context = pd.read_csv("context.csv")
 y_context = X_context.pop("outcome")
@@ -62,7 +62,7 @@ the context policy for full-context prediction when needed.
 
 A TFM conditions predictions on labeled rows supplied at inference time.
 `fit` stores the labeled context and prepares
-[training-standardized numeric distance scales](__init__.py). Each
+[training-standardized numeric distance scales](../../../context_engineering/nearest.py). Each
 `predict` call chooses nearby rows separately for each query, keeps all
 original feature columns, and batches queries with the same selected
 context. The backend prepares one predictor per distinct context in that
@@ -79,10 +79,10 @@ pending review of the intended use by the tool maintainer.
 
 ## Evaluation
 
-Run the [reference benchmark](benchmark.py) after installation.
+Run the [reference benchmark](../../../../../benchmarks/context_engineering/per_query_context_selection/benchmark.py) after installation.
 
 ```sh
-python -m tfm_toolkit.tools.context.per_query_context_selection.benchmark
+python benchmarks/context_engineering/per_query_context_selection/benchmark.py
 ```
 
 The benchmark compares three policies on the same 32 held-out queries with
@@ -146,10 +146,10 @@ A missing snapshot returns
 | Explain how a row budget was applied | Budget above eligible row count | Report the actual row count and that no distance columns were used | Contract test |
 
 ```sh
-python -m tfm_toolkit.tools.context.per_query_context_selection.agent_example
+python examples/context_engineering/agent_example.py
 python -m unittest discover -s tests
 ```
 
 The walkthrough replays prescribed calls using the offline mean backend.
-The [paired LLM pilot](../../../../../evaluations/context_selection/README.md)
+The [paired LLM pilot](../../../../../benchmarks/context_engineering/per_query_context_selection/README.md)
 records actual calls, responses and final answers for both interfaces.

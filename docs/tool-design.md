@@ -53,7 +53,7 @@ claims at the level of the observed evidence.
 
 ## Reference implementation
 
-[Per-Query Context Selection](../src/tfm_toolkit/tools/context/per_query_context_selection/README.md)
+[Per-Query Context Selection](../src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)
 demonstrates the full path. The existing workflow combines nearest-neighbor
 search with the prediction API. The tool exposes the choice between all
 eligible history and query-specific history, and its result identifies the

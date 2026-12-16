@@ -13,6 +13,8 @@ dependencies = ["numpy>=1.26", "pandas>=2.2"]
 [project.optional-dependencies]
 causilo = ["causilo==1.5.1"]
 
-[tool.setuptools.packages.find]
-where = ["src"]
-namespaces = false
+# Keep the original python -m entry points working in installed wheels.
+[tool.setuptools.package-dir]
+tfm_toolkit = "src/tfm_toolkit"
+"tfm_toolkit._examples" = "examples/context_engineering"
+"tfm_toolkit._benchmark" = "benchmarks/context_engineering/per_query_context_selection"

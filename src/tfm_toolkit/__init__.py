@@ -1,5 +1,5 @@
 """Workflows for tabular foundation models."""
 
-from .prediction import Predictor
+from .core import Predictor
 
 __all__ = ["Predictor"]

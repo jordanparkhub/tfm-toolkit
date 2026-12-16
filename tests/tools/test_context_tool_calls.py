@@ -3,12 +3,12 @@ import unittest
 
 import pandas as pd
 
-from tfm_toolkit.tools.context.per_query_context_selection.agent import (
+from tfm_toolkit.tools.context_engineering.per_query_context_selection import (
     ContextPredictionTools,
     EligibleHistory,
     tool_definitions,
 )
-from tfm_toolkit.tools.context.per_query_context_selection.example import ContextMean
+from tfm_toolkit.backends.demo import ContextMean
 
 
 class ContextToolCallTests(unittest.TestCase):
@@ -82,3 +82,13 @@ class ContextToolCallTests(unittest.TestCase):
                 result = self.tools.call("predict_with_context", arguments)
                 self.assertEqual(result["status"], "error")
                 self.assertEqual(result["code"], expected_code)
+
+    def test_host_edits_do_not_change_the_bound_task(self):
+        self.history.features["x"] = 100
+        self.history.labels[:] = 0
+        self.queries["x"] = 100
+        result = self.tools.call(
+            "predict_with_context",
+            {"policy": "nearest", "similarity_columns": ["x"], "max_context_rows": 2},
+        )
+        self.assertEqual([row["prediction"] for row in result["predictions"]], [11, 1])

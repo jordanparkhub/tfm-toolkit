@@ -15,4 +15,6 @@ jobs:
           python-version: ${{ matrix.python-version }}
       - run: python -m pip install .
       - run: python -m unittest discover -s tests
-      - run: python -m tfm_toolkit.tools.context.per_query_context_selection.agent_example
+      - run: python examples/context_engineering/agent_example.py
+      - run: python examples/context_engineering/nearest_context.py
+      - run: python benchmarks/context_engineering/per_query_context_selection/benchmark.py --repeats 1

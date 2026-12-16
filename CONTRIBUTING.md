@@ -6,7 +6,7 @@ the [Tools list](README.md#tools) and its README.
 Start with the four mandatory checks in [Designing tools for LLMs](docs/tool-design.md).
 Review the decision and its acceptance cases before choosing the callable
 shape. Add a tool to the index when its public path and acceptance cases run.
-Follow [Per-Query Context Selection](src/tfm_toolkit/tools/context/per_query_context_selection/README.md)
+Follow [Per-Query Context Selection](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)
 for an end-to-end example.
 
 ## Tool proposal template
@@ -32,6 +32,8 @@ provider-specific invocation in backend adapters.
 
 ## Tool folder layout
 
+Follow the [architecture guide](docs/architecture.md) for package boundaries.
+
 Give each tool one folder under `src/tfm_toolkit/tools/<group>/`. Start with
 `README.md` and add files as the tool actually needs them.
 
@@ -39,10 +41,10 @@ Give each tool one folder under `src/tfm_toolkit/tools/<group>/`. Start with
 | --- | --- |
 | `README.md` | Status, public entry point, usage, sources, and evaluation |
 | `__init__.py` | Package marker required to install the tool. Re-export its public callable here when the implementation lives in another module. |
-| `example.py` | Minimal runnable Python usage |
+| `examples/<group>/<example>.py` | Minimal runnable Python usage |
 | `agent.py` | Callable descriptions and agent entry point when exposed |
-| `agent_example.py` | Runnable tool-call walkthrough when exposed |
-| `benchmark.py` | Runnable evaluation and result output |
+| `examples/<group>/agent_example.py` | Runnable tool-call walkthrough when exposed |
+| `benchmarks/<group>/<tool>/benchmark.py` | Runnable evaluation and result output |
 
 A proposal can start with its README. When implementing it, add
 `__init__.py` in both the group and the tool directories so the wheel
@@ -51,9 +53,10 @@ can use a shared entry point such as `tfm_toolkit.Predictor`. Link a small
 example that exercises that same entry point and shows the expected output.
 Keep its status current in the project README.
 
-Shared prediction code and backend adapters live at the package level.
-Put tests that exercise the public entry point in `tests/test_<tool>.py`
-or extend its existing contract tests.
+Keep prediction in `core/`, model adapters in `backends/` and algorithms
+in their feature package. Put tool contract tests in `tests/tools/` and
+algorithm tests under the corresponding group in `tests/`. Include
+`__init__.py` in test subdirectories for unittest discovery.
 
 ## Design the Python API
 
@@ -76,8 +79,7 @@ python -m unittest discover -s tests
 ```
 
 Run the affected tool's documented example when changing its public behavior.
-From the repository root, use `python -m tfm_toolkit.tools.<group>.<tool>.example`
-when the example is shipped as `example.py`. For a new callable, verify its
+From the repository root, use `python examples/<group>/<example>.py`. For a new callable, verify its
 documented import from an installed wheel so the packaging path is covered.
 
 Use the [Tool checklist](.github/pull_request_template.md#tool-checklist) to

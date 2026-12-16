@@ -1,1 +1,1 @@
-"""Implementations and runnable examples for individual tools."""
+"""Agent interfaces for Toolkit workflows."""
