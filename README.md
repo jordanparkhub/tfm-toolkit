@@ -102,6 +102,9 @@ to `counterfactuals`. See the [prediction analysis guide](docs/prediction-analys
 for the full workflow and [Feature Shapley](docs/feature-shapley.md) for the
 underlying attribution method.
 
+Explore one question at a time with [`analyze(run)`](docs/prediction-analysis.md#explore-one-question-at-a-time)
+and combine completed results in an [interactive dashboard](examples/interpretability/interactive_prediction_analysis.py).
+
 ## Tools
 
 [Per-Query Context Selection](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)

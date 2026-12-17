@@ -1,0 +1,319 @@
+<section id="toolkit-view-analysis">
+  <style>
+    #toolkit-view-analysis h2, #toolkit-view-analysis h3, #toolkit-view-analysis p { margin: 0; }
+    #toolkit-view-analysis .analysis-grid {
+      display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem 1.5rem;
+    }
+    #toolkit-view-analysis .analysis-cell {
+      min-width: 0; border-top: 1px solid var(--border); padding-top: .8rem;
+    }
+    #toolkit-view-analysis .analysis-space { margin-block: .55rem; }
+    #toolkit-view-analysis .analysis-header { margin-bottom: 1rem; padding-right: 2.5rem; }
+    #toolkit-view-analysis label { display: inline-grid; gap: .2rem; margin: .4rem .4rem .4rem 0; max-width: 100%; }
+    #toolkit-view-analysis svg { max-width: 100%; }
+    #toolkit-view-analysis .analysis-cell:only-child {grid-column: 1 / -1;}
+    #toolkit-view-analysis [hidden] {display:none;}
+    @media (max-width: 630px) {
+      #toolkit-view-analysis .analysis-grid { grid-template-columns: minmax(0, 1fr); }
+    }
+  </style>
+  <header class="analysis-header">
+    <h2>Prediction <span id="toolkit-view-original" class="tabular-nums"></span></h2>
+  </header>
+  <div class="analysis-grid">
+    <section class="analysis-cell">
+      <h3>Feature Effects</h3>
+      <p class="text-small text-muted" id="toolkit-view-reference"></p>
+      <div id="toolkit-view-contributions" data-visualize-await-ready></div>
+      <p id="toolkit-view-input" class="analysis-space" aria-live="polite"></p>
+    </section>
+    <section class="analysis-cell">
+      <h3>Feature Response</h3>
+      <label class="form-label">Feature
+        <select class="form-select" id="toolkit-view-feature"></select>
+      </label>
+
+      <div id="toolkit-view-curve" data-visualize-await-ready></div>
+      <label class="form-label">Feature value
+        <select class="form-select" id="toolkit-view-value"></select>
+      </label>
+      <p id="toolkit-view-curve-summary" class="analysis-space tabular-nums" aria-live="polite"></p>
+    </section>
+    <section class="analysis-cell">
+      <h3>Context Effects</h3>
+      <p class="text-small text-muted">Remove one context row</p>
+      <div id="toolkit-view-context-plot" data-visualize-await-ready></div>
+      <label class="form-label">Context row
+        <select class="form-select" id="toolkit-view-row"></select>
+      </label>
+      <p id="toolkit-view-context-summary" class="analysis-space tabular-nums" aria-live="polite"></p>
+    </section>
+    <section class="analysis-cell" id="toolkit-view-search">
+      <h3>Counterfactuals</h3>
+      <label class="form-label"><span>Target <span id="toolkit-view-unit"></span></span>
+        <input class="form-control" type="number" step="any" id="toolkit-view-threshold">
+      </label>
+      <p id="toolkit-view-target" class="analysis-space"></p>
+      <label class="form-label">Candidate
+        <select class="form-select" id="toolkit-view-candidate"></select>
+      </label>
+      <p id="toolkit-view-candidate-summary" class="analysis-space tabular-nums" aria-live="polite"></p>
+      <button class="btn" id="toolkit-view-show-candidate" type="button">Show on response curve</button>
+    </section>
+  </div>
+  <script type="application/json" id="toolkit-view-data">__ANALYSIS_DATA__</script>
+</section>
+<script type="module">
+import * as Plot from "https://persistent.oaistatic.com/plugins/visualize/charts/1.13.7/plot.js"
+
+const root = document.getElementById("toolkit-view-analysis");
+const element = suffix => root.querySelector("#toolkit-view-" + suffix);
+const data = JSON.parse(element("data").textContent);
+const blue = "var(--viz-series-1)";
+const green = "var(--viz-series-2)";
+const format = data.probability
+  ? value => (value * 100).toFixed(2) + "%"
+  : new Intl.NumberFormat("en", {maximumSignificantDigits: 5}).format;
+const delta = value => data.probability
+  ? (value >= 0 ? "+" : "") + (value * 100).toFixed(3) + " pp"
+  : (value >= 0 ? "+" : "") + format(value);
+const valueLabel = value => value === null ? "Missing" : String(value);
+const ranked = [...data.features].sort((a,b) => Math.abs(b.contribution) - Math.abs(a.contribution));
+const responseFeatures = ranked.filter(item => item.curve.length);
+const byName = new Map(ranked.map(item => [item.name, item]));
+const validRows = data.removals.filter(row => row.prediction !== null);
+const search = data.search;
+const threshold = element("threshold");
+const scale = data.probability ? 100 : 1;
+let target = search?.target;
+let candidates = [];
+const hasEffects = data.baseline !== null;
+const hasCurve = responseFeatures.length > 0;
+const hasContext = data.removals.length > 0;
+for (const [id, visible] of [["contributions",hasEffects],["curve",hasCurve],
+                             ["context-plot",hasContext],["search",!!search]]) {
+  const panel = element(id).closest("section");
+  if (!visible) panel.hidden = true;
+}
+const panels = [...root.querySelectorAll(".analysis-cell")].filter(panel => !panel.hidden);
+if (panels.length % 2) panels.at(-1).style.gridColumn = "1 / -1";
+const featureSelect = element("feature");
+const valueSelect = element("value");
+const rowSelect = element("row");
+const candidateSelect = element("candidate");
+const showCandidate = element("show-candidate");
+let feature;
+let selected;
+let points = [];
+
+function options(select, entries) {
+  select.replaceChildren(...entries.map(([value, label]) => new Option(label, value)));
+}
+
+element("original").textContent = (data.classLabel === null ? "" : data.classLabel + " · ") + format(data.prediction);
+if (hasEffects) element("reference").textContent = "Baseline " + format(data.baseline);
+options(featureSelect, responseFeatures.map(item => [item.name, item.label]));
+featureSelect.disabled = !responseFeatures.length;
+options(rowSelect, data.removals.map(row => [row.row, "Row " + row.row]));
+rowSelect.disabled = !data.removals.length;
+
+function linkedChange(candidate) {
+  if (candidate?.changes.length !== 1) return null;
+  const change = candidate.changes[0];
+  const next = byName.get(change.feature);
+  return next.curve.some(point => point.value === change.value) ? change : null;
+}
+
+function changeLabel(candidate) {
+  return candidate.changes.length ? candidate.changes.map(change =>
+    byName.get(change.feature).label + " → " + valueLabel(change.value)
+  ).join(", ") : "Original input";
+}
+
+if (search) {
+  threshold.parentElement.hidden = !search.evaluated.length;
+  element("unit").textContent = data.probability ? "(%)" : "";
+  if (data.probability) {
+    threshold.min = 0;
+    threshold.max = 100;
+  }
+}
+
+function filterCandidates() {
+  if (!search) return;
+  const meets = value => search.direction === "at_most" ? value <= target : value >= target;
+  candidates = meets(data.prediction) ? [{changes:[], prediction:data.prediction}]
+    : search.evaluated.filter(c => meets(c.prediction)).slice(0, search.limit);
+  element("target").textContent = (search.direction === "at_most" ? "Target ≤ " : "Target ≥ ")
+    + format(target) + " · " + search.examined + " edits evaluated"
+    + (search.complete ? "" : " · search budget reached");
+  options(candidateSelect, candidates.map((candidate, i) => [i, changeLabel(candidate)]));
+  candidateSelect.disabled = !candidates.length;
+  candidateSelect.parentElement.hidden = !candidates.length;
+}
+
+if (hasEffects) Plot.mount(element("contributions"), {
+  height: Math.max(115, ranked.length * 25 + 16), marginLeft:116, marginRight:75,
+  x:{label:null, axis:null}, y:{label:null, domain:ranked.map(item => item.name),
+    tickFormat:name => byName.get(name).label},
+  marks:[
+    Plot.ruleX([0]),
+    Plot.barX(ranked,{x:"contribution",y:"name",fill:blue,tip:true,
+      render(index, scales, values, dimensions, context, next) {
+        const group = next(index, scales, values, dimensions, context);
+        const indices = Array.from(index);
+        group.querySelectorAll("rect").forEach((bar, i) => {
+          const item = ranked[indices[i]];
+          if (!item?.curve.length) return;
+          bar.classList.add("cursor-interaction");
+          bar.addEventListener("click", () => {
+            featureSelect.value = item.name;
+            featureSelect.dispatchEvent(new Event("change"));
+          });
+        });
+        return group;
+      },
+      title:d => d.label + " = " + valueLabel(d.current) + " · " + delta(d.contribution)}),
+    Plot.text(ranked,{x:"contribution",y:"name",text:d => delta(d.contribution),
+      textAnchor:"start",dx:4})
+  ]
+});
+
+function curveOptions() {
+  if (!feature) {
+    element("curve-summary").textContent = "No response values to show.";
+    return {height:100, marks:[]};
+  }
+  const point = points[selected];
+  const candidatePoints = candidates.flatMap(candidate => {
+    const change = linkedChange(candidate);
+    return change?.feature === feature.name
+      ? points.filter(row => row.value === change.value) : [];
+  });
+  const numeric = points.every(row => typeof row.value === "number");
+
+  element("curve-summary").textContent = feature.label + " " + valueLabel(point.value)
+    + " · " + format(point.prediction) + " (" + delta(point.change) + ")";
+  return {
+    height:165, marginLeft:51, marginRight:18,
+    x: numeric ? {label:null,ticks:5} : {label:null,type:"point",tickFormat:i => valueLabel(points[i].value)},
+    y: data.probability ? {label:null,domain:[0,1.05],grid:true,tickFormat:".0%"} : {label:null,grid:true},
+    marks:[
+      ...(target == null ? [] : [Plot.ruleY([target],{stroke:"var(--muted-foreground)",strokeDasharray:"4,4"})]),
+      ...(numeric ? [Plot.lineY(points,{x:"x",y:"prediction",stroke:blue,tip:true})] : []),
+      Plot.dot(points,{x:"x",y:"prediction",fill:blue,r:2,tip:true}),
+      Plot.dot(candidatePoints,{x:"x",y:"prediction",fill:green,r:4,tip:true}),
+      Plot.dot([point],{x:"x",y:"prediction",fill:blue,r:6})
+    ]
+  };
+}
+
+function contextOptions() {
+  const row = data.removals.find(item => item.row === Number(rowSelect.value));
+  element("context-summary").textContent = !row ? "No context removals to show." : row.error
+    ?? ("Row " + row.row + " removed · " + format(row.prediction) + " (" + delta(row.change) + ")");
+  return {
+    height:Math.max(165, validRows.length * 20 + 30), marginLeft:60, marginRight:38,
+    x:{label:null,grid:true,ticks:4,tickFormat:delta},
+    y:{label:null,domain:validRows.map(item => "Row " + item.row)},
+    marks:[
+      Plot.ruleX([0]),
+      Plot.barX(validRows,{x:"change",y:d => "Row " + d.row,
+        fill:d => d.row === row?.row ? blue : "var(--muted-foreground)",tip:true})
+    ]
+  };
+}
+
+function updateCandidate() {
+  const candidate = candidates[candidateSelect.value];
+  element("candidate-summary").textContent = candidate
+    ? "Prediction " + format(candidate.prediction) + " (" + delta(candidate.prediction - data.prediction) + ")"
+    : "No evaluated edit met the target.";
+  showCandidate.hidden = !linkedChange(candidate);
+}
+
+function selectFeature(name, value) {
+  feature = responseFeatures.find(item => item.name === name) ?? responseFeatures[0];
+  if (hasEffects && feature) {
+    element("input").textContent = feature.label + " · Current value " + valueLabel(feature.current);
+  }
+  if (!feature) {
+    valueSelect.disabled = true;
+    return;
+  }
+  featureSelect.value = feature.name;
+  const numeric = feature.curve.every(row => typeof row.value === "number");
+  points = feature.curve.map((row, index) => ({...row, x:numeric ? row.value : index}));
+  const position = points.findIndex(row => row.value === (value === undefined ? feature.current : value));
+  selected = Math.max(0, position);
+  options(valueSelect, points.map((row, index) => [
+    index, valueLabel(row.value) + (row.value === feature.current ? " (current)" : "")
+  ]));
+  valueSelect.value = selected;
+}
+
+function restore(state) {
+  const saved = state?.privateContent ?? {};
+  if (search) {
+    const value = saved.target;
+    target = search.evaluated.length && Number.isFinite(value) && (!data.probability || (value >= 0 && value <= 1))
+      ? value : search.target;
+    if (threshold.valueAsNumber !== target * scale) threshold.value = target * scale;
+    filterCandidates();
+  }
+  selectFeature(saved.feature, saved.value);
+  if (data.removals.some(row => row.row === Number(saved.row))) rowSelect.value = saved.row;
+  if (candidates[saved.candidate]) candidateSelect.value = saved.candidate;
+}
+
+restore(window.openai?.widgetState);
+const curveView = hasCurve && Plot.mount(element("curve"), curveOptions());
+const contextView = hasContext && Plot.mount(element("context-plot"), contextOptions());
+updateCandidate();
+
+function save() {
+  window.openai?.setWidgetState?.({
+    privateContent:{target,feature:feature?.name,value:points[selected]?.value,row:rowSelect.value,
+      candidate:candidateSelect.value}
+  })?.catch(() => {});
+}
+threshold.addEventListener("input", () => {
+  if (!threshold.validity.valid || !Number.isFinite(threshold.valueAsNumber)) return;
+  target = threshold.valueAsNumber / scale;
+  filterCandidates();
+  updateCandidate();
+  if (hasCurve) curveView.update(curveOptions());
+  save();
+});
+featureSelect.addEventListener("change", () => {
+  selectFeature(featureSelect.value);
+  curveView.update(curveOptions());
+  save();
+});
+valueSelect.addEventListener("change", () => {
+  selected = Number(valueSelect.value);
+  curveView.update(curveOptions());
+  save();
+});
+rowSelect.addEventListener("change", () => {
+  contextView.update(contextOptions());
+  save();
+});
+candidateSelect.addEventListener("change", () => {
+  updateCandidate();
+  save();
+});
+showCandidate.addEventListener("click", () => {
+  const change = linkedChange(candidates[candidateSelect.value]);
+  if (!change) return;
+  selectFeature(change.feature, change.value);
+  curveView.update(curveOptions());
+  save();
+});
+window.addEventListener("openai:set_globals", event => {
+  restore(event.detail.globals.widgetState);
+  if (hasCurve) curveView.update(curveOptions());
+  if (hasContext) contextView.update(contextOptions());
+  updateCandidate();
+});
+</script>

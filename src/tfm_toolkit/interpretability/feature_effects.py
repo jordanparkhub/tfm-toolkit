@@ -80,7 +80,7 @@ def feature_response(
     return _response(target, feature, values)
 
 
-def _response(target, feature, values):
+def _response(target, feature, values, *, score=None):
     query = target.query
     if feature not in query.columns:
         raise ValueError(f"Unknown feature {feature!r}.")
@@ -89,7 +89,7 @@ def _response(target, feature, values):
         raise ValueError("Supply at least one value to evaluate.")
     rows = query.iloc[np.zeros(len(values), dtype=int)].reset_index(drop=True)
     rows[feature] = values
-    scores = target.scores(rows)
+    scores = target.scores(rows) if score is None else score(rows)
     return pd.DataFrame({"value": values, "prediction": scores, "change": scores - target.prediction})
 
 
@@ -104,6 +104,13 @@ def feature_effects(
     attribution = feature_contributions(
         run, query_position=target.position, class_label=target.class_label, explainer=explainer,
     )
+    grids = _response_grids(target, attribution, features)
+    return FeatureEffects(attribution, {
+        feature: _response(target, feature, values) for feature, values in grids.items()
+    })
+
+
+def _response_grids(target, attribution, features):
     grids = {}
     if isinstance(features, Mapping):
         grids = features
@@ -136,9 +143,7 @@ def feature_effects(
                     if not values:
                         raise ValueError(f"Supply explicit values for feature {feature!r}.")
                     grids[feature] = values
-    return FeatureEffects(attribution, {
-        feature: _response(target, feature, values) for feature, values in grids.items()
-    })
+    return grids
 
 
 def _default_grid(column: pd.Series, current) -> list:

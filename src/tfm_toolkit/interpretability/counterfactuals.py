@@ -36,6 +36,10 @@ def counterfactuals(
 ) -> Counterfactuals:
     """Search a finite grid with context fixed, trying fewer edits first."""
     outcome = PredictionTarget.select(run, query_position, class_label)
+    return _search(outcome, target, direction, allowed_values, max_evaluations, top_k)
+
+
+def _search(outcome, target, direction, allowed_values, max_evaluations, top_k, *, score=None, trace=None):
     if direction not in ("at_least", "at_most"):
         raise ValueError("Choose direction='at_least' or 'at_most'.")
     if not isinstance(target, Real) or not np.isfinite(target):
@@ -77,9 +81,13 @@ def counterfactuals(
             if any(feature in changes for changes, _ in batch):
                 original = query[feature].iloc[0]
                 rows[feature] = [changes.get(feature, original) for changes, _ in batch]
-        for (changes, distance), score in zip(batch, outcome.scores(rows)):
-            if meets(score):
-                candidates.append(Counterfactual(changes, float(score), distance))
+        scores = outcome.scores(rows) if score is None else score(rows)
+        for (changes, distance), value in zip(batch, scores):
+            candidate = Counterfactual(changes, float(value), distance)
+            if trace is not None:
+                trace.append(candidate)
+            if meets(value):
+                candidates.append(candidate)
         remaining -= len(batch)
     complete = next(grid, None) is None
     candidates.sort(key=lambda item: (len(item.changes), item.distance))

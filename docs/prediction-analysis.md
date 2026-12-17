@@ -56,3 +56,76 @@ print(edits.candidates)
   edited input.
 
 [Runnable example](../examples/interpretability/prediction_analysis.py)
+
+## Plot a classification example
+
+Install the optional Causilo backend and Matplotlib, then save a PNG from
+the repository root. Causilo downloads its checkpoint on first use.
+
+```sh
+python -m pip install -e '.[causilo]' matplotlib
+python examples/interpretability/plot_prediction_analysis.py --output churn-analysis.png
+```
+
+The figure shows feature contributions, the response to changing weekly
+sessions, the closest allowed change that reaches the target, and the
+largest changes among eight context row removals.
+
+## Explore the same analysis interactively
+
+Generate a browser page with the Causilo backend installed. The page loads
+Observable Plot and contains the calculated results. Changing the controls
+in the browser uses those results.
+
+```sh
+python -m pip install -e '.[causilo]'
+python examples/interpretability/interactive_prediction_analysis.py --output churn-analysis.html
+```
+
+Change a feature or its value to inspect the response curve, select a
+context row to see its removal effect, or send a counterfactual candidate to
+the response curve. Use `--fragment` to generate the embeddable markup.
+
+## Explore one question at a time
+
+Use `analyze` on a run created with `retain_for_explanation=True`. Selecting
+a query and reading its prediction require no new inference. For multiple
+queries, specify `query_position`. Classification defaults to the predicted
+class. Supply `class_label` to explain a different probability.
+
+```python
+from tfm_toolkit.interpretability import analyze
+
+a = analyze(run, query_position=0, class_label="churn")
+print(a.prediction)
+a.feature_effects()
+a.feature_response("weekly_sessions", range(15))
+a.context_effects()
+a.counterfactuals(target=0.4, allowed_values={"weekly_sessions": [5, 8, 11, 14]})
+a.dashboard()
+```
+
+Run any analysis independently as the last expression in a trusted notebook
+cell for its interactive view. Read the underlying Python object with
+`.result`. For example, `a.feature_effects().result.contributions` returns
+the Shapley series. Standalone `feature_effects(run)` still combines
+attribution and response curves.
+
+| Question | Session behavior |
+| --- | --- |
+| What if one input changed? | `feature_response(name)` uses values from selected context. Pass explicit values if no grid is available. |
+| Which context rows matter? | `context_effects()` removes the first eight selected rows individually. Pass `row_positions` to inspect other selected rows. |
+| Can the prediction reach my target? | `counterfactuals` defaults to `at_most`. Set `direction="at_least"` for a lower bound. Only evaluated edits can appear. These are model predictions, not causal effects. |
+| What have I already checked? | `dashboard()` combines the attribution, latest curve per feature, accumulated removals and latest search without inference. |
+
+The session reuses attribution, row removals and matching fixed-context
+inputs across response curves and searches. Use a deterministic model that
+scores each query independently. Start a new session to clear cached results.
+The search budget counts examined edits including cache hits.
+
+Save a snapshot with `a.dashboard().save_html("analysis.html")`. The file
+includes displayed input values and evaluated edits. Its controls filter
+these results locally, including changes to the target when edits were
+evaluated. To try new inputs, call Python again. The page needs network
+access to load Observable Plot. Use `fragment=True` for a host that renders
+interactive markup.

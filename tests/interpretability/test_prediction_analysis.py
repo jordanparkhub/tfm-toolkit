@@ -1,4 +1,7 @@
 import unittest
+import json
+import re
+from tempfile import TemporaryDirectory
 
 import numpy as np
 import pandas as pd
@@ -7,11 +10,13 @@ from tfm_toolkit import Predictor
 from tfm_toolkit.context_engineering import NearestContext
 from tfm_toolkit.interpretability import (
     FeatureShapley,
+    analyze,
     context_contributions,
     context_effects,
     counterfactuals,
     feature_effects,
     feature_response,
+    prediction_dashboard,
 )
 
 
@@ -106,3 +111,92 @@ class PredictionAnalysisTests(unittest.TestCase):
         )
         self.assertEqual(edits.candidates[0].changes, {"x": 3})
         self.assertAlmostEqual(edits.candidates[0].prediction, 0.5)
+
+    def test_dashboard_renders_real_analysis_and_unique_fragments(self):
+        dashboard = prediction_dashboard(
+            self.run, features={"x": [1, 3]}, row_positions=[1], target=15,
+            direction="at_least", allowed_values={"x": [2, 3]},
+            feature_labels={"x": "</script>"},
+        )
+        fragment = dashboard.to_html(fragment=True)
+        data_script = re.search(r'type="application/json"[^>]*>([^<]+)</script>', fragment)
+        payload = json.loads(data_script.group(1))
+        self.assertEqual(payload["prediction"], 11)
+        self.assertFalse(payload["probability"])
+        self.assertEqual(payload["features"][0]["label"], "</script>")
+        self.assertEqual(payload["removals"][0]["change"], -2)
+        self.assertEqual(payload["search"]["candidates"][0]["prediction"], 15)
+        self.assertNotEqual(fragment, dashboard.to_html(fragment=True))
+        self.assertIn('sandbox="allow-scripts"', dashboard._repr_html_())
+        with TemporaryDirectory() as directory:
+            path = dashboard.save_html(directory + "/analysis.html")
+            self.assertTrue(path.read_text().startswith("<!doctype html>"))
+
+    def test_dashboard_search_is_optional(self):
+        dashboard = prediction_dashboard(self.run, features={"x": [1]})
+        self.assertIn('"search": null', dashboard.to_html(fragment=True))
+        with self.assertRaisesRegex(ValueError, "both target and allowed_values"):
+            prediction_dashboard(self.run, target=15)
+
+    def test_incremental_analysis_only_scores_new_edits(self):
+        from unittest.mock import patch
+        from tfm_toolkit.interpretability._prediction import PredictionTarget
+
+        calls = []
+        score = PredictionTarget.scores
+
+        def record(target, rows):
+            calls.append(rows["x"].tolist())
+            return score(target, rows)
+
+        with patch.object(PredictionTarget, "scores", record):
+            a = analyze(self.run)
+            self.assertEqual(a.dashboard()._data["prediction"], 11)
+            self.assertEqual(calls, [])
+            self.assertEqual(a.feature_response("x").result.value.tolist(), [0, 1, 5])
+            self.assertIsNone(a.dashboard()._data["baseline"])
+            a.feature_response("x", [0, 5])
+            edits = a.counterfactuals(target=15, direction="at_least", allowed_values={"x": [5, 7]})
+            self.assertEqual(edits.result.candidates[0].prediction, 19)
+            a.dashboard().to_html()
+            self.assertEqual(calls, [[0, 1, 5], [7]])
+            with self.assertRaisesRegex(ValueError, "Unknown feature"):
+                a.feature_response("missing")
+
+    def test_analysis_caches_attribution_and_removals(self):
+        from unittest.mock import patch
+        from tfm_toolkit.interpretability._prediction import PredictionTarget
+
+        explainer = FeatureShapley(masker="missing", estimator="exact")
+        a = analyze(self.run, explainer=explainer)
+        with patch.object(FeatureShapley, "explain", wraps=explainer.explain) as explain:
+            self.assertEqual(a.feature_effects().result.baseline, 7)
+            a.feature_effects()
+            explain.assert_called_once()
+        with patch.object(PredictionTarget, "score_context", return_value=10) as predict:
+            first = a.context_effects([0])
+            a.context_effects([1, 0])
+            self.assertEqual(predict.call_count, 2)
+            self.assertEqual(len(first._data["removals"]), 1)
+            self.assertEqual(len(a.dashboard()._data["removals"]), 2)
+            with self.assertRaises(ValueError):
+                a.context_effects([True])
+
+    def test_session_class_selection_and_search_snapshot(self):
+        labels = pd.Series(["stay", "churn", "stay", "churn"], index=self.history.index)
+        run = Predictor(backend=Classifier()).fit(self.history, labels).predict_with_context(
+            self.query, retain_for_explanation=True,
+        )
+        a = analyze(run, class_label="churn")
+        self.assertAlmostEqual(a.prediction, 0.3)
+        response = a.feature_response("x", [1, 3])
+        response.result.loc[0, "prediction"] = 0
+        search = a.counterfactuals(target=0.49, direction="at_least", allowed_values={"x": [2, 3]})
+        self.assertEqual(search.result.candidates[0].changes, {"x": 3})
+        snapshot = a.dashboard()
+        self.assertEqual(len(snapshot._data["search"]["evaluated"]), 2)
+        self.assertAlmostEqual(snapshot._data["features"][0]["curve"][0]["prediction"], 0.3)
+        a.counterfactuals(target=0.4, allowed_values={"x": [2]})
+        self.assertEqual(a.dashboard()._data["search"]["examined"], 0)
+        self.assertEqual(snapshot._data["search"]["examined"], 2)
+        self.assertEqual(response.to_html(fragment=True).count("data-visualize-await-ready"), 1)
