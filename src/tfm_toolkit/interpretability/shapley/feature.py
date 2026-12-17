@@ -9,11 +9,11 @@ import pandas as pd
 from ...core import PredictionRun
 from . import estimators
 from .maskers import numeric_scores, score_masks
-from .result import ShapleyResult
+from .result import ClassificationShapleyResult, ShapleyResult
 
 
 class FeatureShapley:
-    """Estimate query-feature contributions with each regression context fixed."""
+    """Estimate query-feature contributions with each prediction context fixed."""
 
     def __init__(
         self,
@@ -51,7 +51,7 @@ class FeatureShapley:
         self.random_state = random_state
         self.batch_size = int(batch_size)
 
-    def explain(self, run: PredictionRun) -> ShapleyResult:
+    def explain(self, run: PredictionRun) -> ShapleyResult | ClassificationShapleyResult:
         """Explain a run created with retain_for_explanation=True."""
         inputs = run.explanation_inputs
         if inputs is None or run.predictions.empty:
@@ -59,7 +59,12 @@ class FeatureShapley:
         queries = inputs.queries
         if len(inputs.predictors) != len(queries):
             raise ValueError("Expected one prepared predictor per query.")
-        expected = numeric_scores(run.predictions, queries.index)
+        probabilities = inputs.probabilities
+        expected = (
+            numeric_scores(run.predictions, queries.index)[:, None]
+            if probabilities is None
+            else probabilities.to_numpy(dtype=float)
+        )
         width = queries.shape[1]
         sampled = self.estimator == "permutation"
         if not sampled and width > 10:
@@ -71,9 +76,9 @@ class FeatureShapley:
             background = background.reindex(columns=queries.columns)
 
         rng = np.random.default_rng(self.random_state)
-        values = np.empty(queries.shape)
+        values = np.empty((*queries.shape, expected.shape[1]))
         errors = np.empty_like(values) if sampled else None
-        bases = np.empty(len(queries))
+        bases = np.empty_like(expected)
         evaluations = 0
         full = (1 << width) - 1
         for pos, predict in enumerate(inputs.predictors):
@@ -82,10 +87,16 @@ class FeatureShapley:
                 masks = sorted({0, *(after for _, _, after in estimators.paths(orders))})
             else:
                 masks = list(range(full + 1))
+            def score(batch: pd.DataFrame) -> np.ndarray:
+                result = predict(batch)
+                if probabilities is None:
+                    return numeric_scores(result, batch.index)[:, None]
+                return result.to_numpy(dtype=float)
+
             scores, count = score_masks(
-                queries.iloc[[pos]], predict, masks, background, self.batch_size
+                queries.iloc[[pos]], score, masks, background, self.batch_size, expected.shape[1]
             )
-            if not np.isclose(scores[full], expected[pos], rtol=1e-6, atol=1e-8):
+            if not np.allclose(scores[full], expected[pos], rtol=1e-6, atol=1e-8):
                 raise ValueError(f"Masked batch did not reproduce the prediction at query {pos}.")
             # Use the recorded value to avoid replay rounding drift.
             scores[full] = expected[pos]
@@ -96,17 +107,40 @@ class FeatureShapley:
             else:
                 values[pos] = estimators.exact(scores, width)
 
-        return ShapleyResult(
-            values=pd.DataFrame(values, index=queries.index, columns=queries.columns),
-            base_values=pd.Series(bases, index=queries.index, name="baseline"),
-            predictions=run.predictions.copy(),
-            standard_errors=None if errors is None else pd.DataFrame(
-                errors, index=queries.index, columns=queries.columns
-            ),
-            n_evaluations=evaluations,
-            masker=self.masker,
-            estimator=self.estimator,
-            n_permutations=self.n_permutations if sampled else None,
-            random_state=self.random_state if sampled else None,
-            background_size=None if background is None else len(background),
+        metadata = {
+            "n_evaluations": evaluations,
+            "masker": self.masker,
+            "estimator": self.estimator,
+            "n_permutations": self.n_permutations if sampled else None,
+            "random_state": self.random_state if sampled else None,
+            "background_size": None if background is None else len(background),
+        }
+        if probabilities is None:
+            return ShapleyResult(
+                values=pd.DataFrame(values[:, :, 0], index=queries.index, columns=queries.columns),
+                base_values=pd.Series(bases[:, 0], index=queries.index, name="baseline"),
+                predictions=run.predictions.copy(),
+                standard_errors=None if errors is None else pd.DataFrame(
+                    errors[:, :, 0], index=queries.index, columns=queries.columns
+                ),
+                **metadata,
+            )
+
+        columns = pd.MultiIndex.from_product(
+            [probabilities.columns, queries.columns.to_flat_index()], names=["class", "feature"]
+        )
+
+        def class_feature_frame(array: np.ndarray) -> pd.DataFrame:
+            return pd.DataFrame(
+                array.transpose(0, 2, 1).reshape(len(queries), len(columns)),
+                index=queries.index,
+                columns=columns,
+            )
+
+        return ClassificationShapleyResult(
+            values=class_feature_frame(values),
+            base_values=pd.DataFrame(bases, index=queries.index, columns=probabilities.columns),
+            predictions=probabilities.copy(),
+            standard_errors=None if errors is None else class_feature_frame(errors),
+            **metadata,
         )

@@ -1,9 +1,10 @@
 """Optional local Causilo adapter."""
 
-from collections.abc import Callable
 from typing import Any, Literal
 
 import pandas as pd
+
+from ..core.protocols import PredictBatch
 
 
 class Causilo:
@@ -19,7 +20,7 @@ class Causilo:
 
     def prepare(
         self, X_context: pd.DataFrame, y_context: pd.Series
-    ) -> Callable[[pd.DataFrame], pd.Series]:
+    ) -> PredictBatch:
         if self.task == "classification" and y_context.nunique() < 2:
             raise ValueError(
                 "Causilo classification needs at least two classes in the selected "
@@ -41,7 +42,25 @@ class Causilo:
         estimator = estimator_class(**self.model_options)
         estimator.fit(X_context, y_context)
 
+        if self.task == "classification":
+            return _PreparedClassifier(estimator)
+
         def predict(X_query: pd.DataFrame) -> pd.Series:
             return pd.Series(estimator.predict(X_query), index=X_query.index, name="prediction")
 
         return predict
+
+
+class _PreparedClassifier:
+    def __init__(self, estimator: Any) -> None:
+        self.estimator = estimator
+
+    def __call__(self, X_query: pd.DataFrame) -> pd.Series:
+        return pd.Series(self.estimator.predict(X_query), index=X_query.index, name="prediction")
+
+    def predict_proba(self, X_query: pd.DataFrame) -> pd.DataFrame:
+        return pd.DataFrame(
+            self.estimator.predict_proba(X_query),
+            index=X_query.index,
+            columns=self.estimator.classes_,
+        )

@@ -107,13 +107,13 @@ class FeatureShapleyTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "finite"):
             explainer.explain(self.run)
 
-    def test_run_requires_explicit_regression_retention(self):
+    def test_run_requires_retention_and_probability_support_for_classification(self):
         ordinary = self.predictor.predict_with_context(self.query)
         self.assertIsNone(ordinary.explanation_inputs)
         with self.assertRaisesRegex(ValueError, "retain_for_explanation"):
             FeatureShapley(masker="missing").explain(ordinary)
         self.backend.task = "classification"
-        with self.assertRaisesRegex(ValueError, "regression"):
+        with self.assertRaisesRegex(ValueError, "predict_proba"):
             self.predictor.predict_with_context(self.query, retain_for_explanation=True)
 
     def test_unsupported_missing_values_do_not_change_the_game(self):

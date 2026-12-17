@@ -1,11 +1,9 @@
 """Results of a prediction with the applied context for each query."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 
 import pandas as pd
-
-from .protocols import PredictBatch
 
 
 @dataclass(frozen=True)
@@ -13,7 +11,8 @@ class ExplanationInputs:
     """Original queries and prepared predictors aligned by query position."""
 
     queries: pd.DataFrame
-    predictors: tuple[PredictBatch, ...]
+    predictors: tuple[Callable[[pd.DataFrame], pd.Series | pd.DataFrame], ...]
+    probabilities: pd.DataFrame | None = None
 
 
 @dataclass(frozen=True)

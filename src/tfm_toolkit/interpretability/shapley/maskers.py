@@ -1,9 +1,9 @@
 """Build and score fixed-context coalitions in bounded batches."""
 
+from collections.abc import Callable
+
 import numpy as np
 import pandas as pd
-
-from ...core.protocols import PredictBatch
 
 
 def numeric_scores(result: pd.Series, index: pd.Index) -> np.ndarray:
@@ -19,15 +19,16 @@ def numeric_scores(result: pd.Series, index: pd.Index) -> np.ndarray:
 
 def score_masks(
     query: pd.DataFrame,
-    predict: PredictBatch,
+    score: Callable[[pd.DataFrame], np.ndarray],
     masks: list[int],
     background: pd.DataFrame | None,
     batch_size: int,
-) -> tuple[dict[int, float], int]:
+    outputs: int,
+) -> tuple[dict[int, np.ndarray], int]:
     """Score each distinct mask once, averaging over whole donor rows."""
     donors = 1 if background is None else len(background)
     width = query.shape[1]
-    totals = np.zeros(len(masks))
+    totals = np.zeros((len(masks), outputs))
     # The full coalition has no replacements and needs only one prediction.
     if masks[-1] != (1 << width) - 1:
         raise ValueError("The full query must be the final coalition.")
@@ -44,7 +45,7 @@ def score_masks(
         else:
             replacements = background.iloc[donor_rows].reset_index(drop=True)
             batch = batch.where(keep, replacements)
-        values = numeric_scores(predict(batch), batch.index)
+        values = score(batch)
         np.add.at(totals, positions, values)
     totals[:-1] /= donors
     if not np.isfinite(totals).all():

@@ -1,5 +1,5 @@
 """Explain predictions made with a fixed context."""
 
-from .shapley import FeatureShapley, ShapleyResult
+from .shapley import ClassificationShapleyResult, FeatureShapley, ShapleyResult
 
-__all__ = ["FeatureShapley", "ShapleyResult"]
+__all__ = ["ClassificationShapleyResult", "FeatureShapley", "ShapleyResult"]

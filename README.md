@@ -21,7 +21,7 @@ flowchart LR
 | Question | Method | Example |
 | --- | --- | --- |
 | Which labeled rows should each query use? | [Nearest Context](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md) | [Select rows](examples/context_engineering/nearest_context.py) |
-| Which features contributed to this prediction? | [Feature Shapley](docs/feature-shapley.md) | [Explain a prediction](examples/interpretability/feature_shapley.py) |
+| Which features contributed to a regression prediction or class probability? | [Feature Shapley](docs/feature-shapley.md) | [Explain a prediction](examples/interpretability/feature_shapley.py) |
 
 ## Quickstart
 

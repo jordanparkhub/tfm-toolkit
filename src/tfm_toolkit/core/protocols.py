@@ -8,6 +8,17 @@ import pandas as pd
 PredictBatch = Callable[[pd.DataFrame], pd.Series]
 
 
+class PredictClasses(Protocol):
+    """Optional probability interface on a prepared classification predictor."""
+
+    def __call__(self, X_query: pd.DataFrame) -> pd.Series:
+        ...
+
+    def predict_proba(self, X_query: pd.DataFrame) -> pd.DataFrame:
+        """Return one column per fitted class, named with the class label."""
+        ...
+
+
 class Backend(Protocol):
     """Prepare a predictor for a table of labeled context rows."""
 

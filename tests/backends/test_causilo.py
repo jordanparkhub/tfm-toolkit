@@ -39,3 +39,30 @@ class CausiloTests(unittest.TestCase):
         self.assertEqual(device, "cpu")
         pd.testing.assert_frame_equal(features, self.X_context)
         pd.testing.assert_series_equal(labels, self.y_context)
+
+    def test_causilo_classification_keeps_labels_and_aligns_probabilities(self):
+        calls = []
+
+        class Classifier:
+            def fit(self, features, labels):
+                self.classes_ = ["a", "z"]
+
+            def predict(self, queries):
+                return ["a"] * len(queries)
+
+            def predict_proba(self, queries):
+                calls.append(len(queries))
+                return [[0.75, 0.25]] * len(queries)
+
+        module = SimpleNamespace(CausiloClassifier=Classifier, CausiloRegressor=None)
+        with patch.dict(sys.modules, {"causilo": module}):
+            predictor = Predictor(backend=Causilo("classification")).fit(
+                self.X_context, pd.Series(["z", "a"])
+            )
+        self.assertEqual(predictor.predict(self.X_query).tolist(), ["a"] * 3)
+        self.assertEqual(calls, [])
+        run = predictor.predict_with_context(self.X_query, retain_for_explanation=True)
+        self.assertEqual(run.predictions.tolist(), ["a"] * 3)
+        self.assertEqual(run.explanation_inputs.probabilities.columns.tolist(), ["z", "a"])
+        self.assertEqual(run.explanation_inputs.probabilities.iloc[0].tolist(), [0.25, 0.75])
+        self.assertEqual(calls, [3])
