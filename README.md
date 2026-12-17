@@ -6,7 +6,7 @@
 > **Experimental repository.** APIs, tools, and results are subject to change without notice.
 
 TFM Toolkit helps researchers and AI agents choose which labeled rows a
-tabular foundation model sees and explain how features contribute to its predictions.
+tabular foundation model sees, then explore what drives its predictions.
 
 ## How it works
 
@@ -14,26 +14,31 @@ tabular foundation model sees and explain how features contribute to its predict
 flowchart LR
     A[Tabular data] --> B[Context Engineering]
     B --> C[TFM Prediction]
-    C --> D[Interpretability]
-    D -. Refine context .-> B
+    C --> D[Feature Effects]
+    C --> E[Context Effects]
+    C --> F[Counterfactuals]
 ```
 
-| Question | Method | Example |
-| --- | --- | --- |
-| Which labeled rows should each query use? | [Nearest Context](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md) | [Select rows](examples/context_engineering/nearest_context.py) |
-| Which features contributed to a regression prediction or class probability? | [Feature Shapley](docs/feature-shapley.md) | [Explain a prediction](examples/interpretability/feature_shapley.py) |
+The three analyses start from the same prediction run and the context it used.
+
+| Step | Question it answers |
+| --- | --- |
+| [Context Engineering](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md) | Which labeled rows should the model use for this query? |
+| [Feature Effects](docs/prediction-analysis.md#explore-one-prediction) | Which input values contributed, and how would the prediction change if I varied one? |
+| [Context Effects](docs/prediction-analysis.md#explore-one-prediction) | How would the prediction change if I removed one of the selected context rows? |
+| [Counterfactuals](docs/prediction-analysis.md#explore-one-prediction) | Which allowed input edits would bring the model prediction to my target? |
 
 ## Quickstart
 
 Run the examples from the repository root.
 
-Compare full context with the three nearest labeled rows for each query in the
-[runnable example](examples/context_engineering/nearest_context.py).
+Compare full and nearest context, then run all three analyses on a single
+prediction in the [prediction analysis example](examples/interpretability/prediction_analysis.py).
 
 ```sh
 python -m pip install -e .
 python examples/context_engineering/nearest_context.py
-python examples/interpretability/feature_shapley.py
+python examples/interpretability/prediction_analysis.py
 ```
 
 Both examples use synthetic data and run offline.
@@ -72,7 +77,7 @@ columns. `y_context` is a Series aligned to `X_context`.
 from tfm_toolkit import Predictor
 from tfm_toolkit.backends import Causilo
 from tfm_toolkit.context_engineering import NearestContext
-from tfm_toolkit.interpretability import FeatureShapley
+from tfm_toolkit.interpretability import context_effects, feature_effects
 
 # Choose the three nearest labeled rows for each query.
 policy = NearestContext(n_neighbors=3)
@@ -83,18 +88,19 @@ predictor.fit(X_context, y_context)
 run = predictor.predict_with_context(X_query, retain_for_explanation=True)
 print(run.predictions)
 
-# Explain each prediction with its original context fixed.
-result = FeatureShapley(masker="missing", random_state=42).explain(run)
-print(result.values)
+# Explore the first query's input values and selected context rows.
+print(feature_effects(run, query_position=0).attribution.contributions)
+print(context_effects(run, query_position=0).removals)
 ```
 
 Use `predictor.predict(X_query)` for predictions alone. Omit `context_policy`
 to use all labeled rows. To explore a different context, change the policy
 and rerun the example.
 
-[Explore a prediction](docs/prediction-analysis.md) to see feature contributions,
-change input values, remove selected context rows, or search for input edits
-that reach a target prediction.
+To search for input edits, pass the allowed feature values and your target
+to `counterfactuals`. See the [prediction analysis guide](docs/prediction-analysis.md)
+for the full workflow and [Feature Shapley](docs/feature-shapley.md) for the
+underlying attribution method.
 
 ## Tools
 
