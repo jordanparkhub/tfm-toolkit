@@ -5,12 +5,23 @@
 > [!WARNING]
 > **Experimental repository.** APIs, tools, and results are subject to change without notice.
 
-TFM Toolkit helps LLMs decide how to use tabular foundation models, execute
-those decisions and explain what the results support. Its tools expose choices
-such as which labeled rows a model should see for each prediction. See the
-[tool design criteria](docs/tool-design.md) for what belongs in the toolkit.
+TFM Toolkit helps researchers and AI agents choose which labeled rows a
+tabular foundation model sees and explain how features contribute to its predictions.
 
-See the [architecture guide](docs/architecture.md) for the Python API and agent tools.
+## How it works
+
+```mermaid
+flowchart LR
+    A[Tabular data] --> B[Context Engineering]
+    B --> C[TFM Prediction]
+    C --> D[Interpretability]
+    D -. Refine context .-> B
+```
+
+| Question | Method | Example |
+| --- | --- | --- |
+| Which labeled rows should each query use? | [Nearest Context](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md) | [Select rows](examples/context_engineering/nearest_context.py) |
+| Which features contributed to this prediction? | [Feature Shapley](docs/feature-shapley.md) | [Explain a prediction](examples/interpretability/feature_shapley.py) |
 
 ## Quickstart
 
@@ -22,10 +33,10 @@ Compare full context with the three nearest labeled rows for each query in the
 ```sh
 python -m pip install -e .
 python examples/context_engineering/nearest_context.py
+python examples/interpretability/feature_shapley.py
 ```
 
-The default example uses synthetic data and an offline mean predictor to show
-how context selection changes the inputs.
+Both examples use synthetic data and run offline.
 
 ### Tool calling
 
@@ -61,27 +72,25 @@ columns. `y_context` is a Series aligned to `X_context`.
 from tfm_toolkit import Predictor
 from tfm_toolkit.backends import Causilo
 from tfm_toolkit.context_engineering import NearestContext
+from tfm_toolkit.interpretability import FeatureShapley
 
-predictor = Predictor(
-    backend=Causilo("regression", device="cpu"),
-    context_policy=NearestContext(n_neighbors=3),
-)
+# Choose the three nearest labeled rows for each query.
+policy = NearestContext(n_neighbors=3)
+
+# Predict and retain the selected context for explanation.
+predictor = Predictor(backend=Causilo("regression", device="cpu"), context_policy=policy)
 predictor.fit(X_context, y_context)
-predictions = predictor.predict(X_query)
+run = predictor.predict_with_context(X_query, retain_for_explanation=True)
+print(run.predictions)
+
+# Explain each prediction with its original context fixed.
+result = FeatureShapley(masker="missing", random_state=42).explain(run)
+print(result.values)
 ```
 
-`fit` prepares labeled inference context and any selection state. The TFM's
-weights stay fixed. `predict` returns a Series in query order. Omit
-`context_policy` to prepare and reuse one full-context predictor.
-
-## Explain regression predictions
-
-[Feature Shapley](docs/feature-shapley.md) explains how each feature
-contributed to a prediction under the selected context.
-
-```sh
-python examples/interpretability/feature_shapley.py
-```
+Use `predictor.predict(X_query)` for predictions alone. Omit `context_policy`
+to use all labeled rows. To explore a different context, change the policy
+and rerun the example.
 
 ## Tools
 
@@ -91,4 +100,5 @@ Python API, tool-call contract, acceptance cases and offline benchmark.
 
 ## Contributing
 
-To add or change a tool, start with [CONTRIBUTING.md](CONTRIBUTING.md).
+See [Contributing](CONTRIBUTING.md), [Architecture](docs/architecture.md) and
+[Tool design](docs/tool-design.md).
