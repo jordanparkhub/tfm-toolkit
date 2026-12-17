@@ -92,6 +92,10 @@ Use `predictor.predict(X_query)` for predictions alone. Omit `context_policy`
 to use all labeled rows. To explore a different context, change the policy
 and rerun the example.
 
+[Explore a prediction](docs/prediction-analysis.md) to see feature contributions,
+change input values, remove selected context rows, or search for input edits
+that reach a target prediction.
+
 ## Tools
 
 [Per-Query Context Selection](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)

@@ -13,7 +13,7 @@
    Context positions refer to the fitted table in its original row order.
    By default the run stores predictions and positions only. With
    `retain_for_explanation=True` it also holds a copy of the queries and
-   references to their prepared predictors. This lets
+   references to their prepared predictors and fitted context. This lets
    [Feature Shapley](feature-shapley.md) reuse the original context.
 
 ## Where code belongs
@@ -23,7 +23,7 @@
 | `core` | Predictor, result types and protocols shared by policies and adapters |
 | `backends` | Provider calls and the offline demo backend |
 | `context_engineering` | Python policies that determine which data the model sees |
-| `interpretability` | Fixed-context attribution for regression and class probabilities |
+| `interpretability` | Feature effects, context effects and counterfactuals for regression and class probabilities |
 | `tools` | Agent decisions, schemas, validation and result descriptions |
 
 The Python API works independently of agent tools. The

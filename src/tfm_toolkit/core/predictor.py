@@ -86,7 +86,10 @@ class Predictor:
                     score_probabilities = _probability_scorer(self._predict_full, classes, classes)
                     probabilities = score_probabilities(queries)
                     scorer = score_probabilities
-                inputs = ExplanationInputs(queries.copy(), (scorer,) * len(queries), probabilities)
+                inputs = ExplanationInputs(
+                    queries.copy(), (scorer,) * len(queries), probabilities,
+                    (features, labels), self.backend.prepare,
+                )
             return PredictionRun(predictions, (positions,) * len(queries), inputs)
 
         assert self._select_context is not None
@@ -123,7 +126,8 @@ class Predictor:
             if probability_groups:
                 probabilities = pd.concat(probability_groups).sort_index().set_axis(queries.index)
             inputs = ExplanationInputs(
-                queries.copy(), tuple(prepared[rows] for rows in selections), probabilities
+                queries.copy(), tuple(prepared[rows] for rows in selections), probabilities,
+                (features, labels), self.backend.prepare,
             )
         return PredictionRun(
             pd.Series(combined.array, index=queries.index, name="prediction"),

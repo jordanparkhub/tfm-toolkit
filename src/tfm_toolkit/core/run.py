@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 
 import pandas as pd
 
+from .protocols import PredictBatch
+
 
 @dataclass(frozen=True)
 class ExplanationInputs:
@@ -13,6 +15,10 @@ class ExplanationInputs:
     queries: pd.DataFrame
     predictors: tuple[Callable[[pd.DataFrame], pd.Series | pd.DataFrame], ...]
     probabilities: pd.DataFrame | None = None
+    context: tuple[pd.DataFrame, pd.Series] | None = field(default=None, repr=False, compare=False)
+    prepare_context: Callable[[pd.DataFrame, pd.Series], PredictBatch] | None = field(
+        default=None, repr=False, compare=False
+    )
 
 
 @dataclass(frozen=True)
