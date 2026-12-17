@@ -74,6 +74,15 @@ predictions = predictor.predict(X_query)
 weights stay fixed. `predict` returns a Series in query order. Omit
 `context_policy` to prepare and reuse one full-context predictor.
 
+## Explain regression predictions
+
+[Feature Shapley](docs/feature-shapley.md) explains how each feature
+contributed to a prediction under the selected context.
+
+```sh
+python examples/interpretability/feature_shapley.py
+```
+
 ## Tools
 
 [Per-Query Context Selection](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)

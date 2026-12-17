@@ -3,7 +3,7 @@
 import pandas as pd
 
 from .protocols import Backend, ContextPolicy, PredictBatch, SelectContext
-from .run import PredictionRun
+from .run import ExplanationInputs, PredictionRun
 
 
 class Predictor:
@@ -46,10 +46,18 @@ class Predictor:
         """Return one prediction for each row in X_query."""
         return self.predict_with_context(X_query).predictions
 
-    def predict_with_context(self, X_query: pd.DataFrame) -> PredictionRun:
-        """Return predictions and row positions in the fitted context table."""
+    def predict_with_context(
+        self, X_query: pd.DataFrame, *, retain_for_explanation: bool = False
+    ) -> PredictionRun:
+        """Return predictions and row positions in the fitted context table.
+
+        Retention keeps queries and one regression predictor per distinct context.
+        """
         if self._context is None:
             raise ValueError("Call fit(X_context, y_context) before predict(X_query).")
+
+        if retain_for_explanation and getattr(self.backend, "task", None) != "regression":
+            raise ValueError("Explanation requires a backend declaring task='regression'.")
 
         features, labels = self._context
         if not X_query.columns.is_unique or set(X_query.columns) != set(features.columns):
@@ -61,7 +69,10 @@ class Predictor:
         if self._predict_full is not None:
             predictions = _predict_in_order(self._predict_full, queries).rename("prediction")
             positions = range(len(features))
-            return PredictionRun(predictions, (positions,) * len(queries))
+            inputs = None
+            if retain_for_explanation:
+                inputs = ExplanationInputs(queries.copy(), (self._predict_full,) * len(queries))
+            return PredictionRun(predictions, (positions,) * len(queries), inputs)
 
         assert self._select_context is not None
         selections = list(self._select_context(queries))
@@ -72,17 +83,24 @@ class Predictor:
         for query_position, selection in enumerate(selections):
             groups.setdefault(selection, []).append(query_position)
 
+        prepared = {}
         predictions = []
         for context_positions, query_positions in groups.items():
             rows = list(context_positions)
             predict_batch = self.backend.prepare(features.iloc[rows], labels.iloc[rows])
+            if retain_for_explanation:
+                prepared[context_positions] = predict_batch
             result = _predict_in_order(predict_batch, queries.iloc[query_positions])
             predictions.append(pd.Series(result.array, index=query_positions))
 
         combined = pd.concat(predictions).sort_index()
+        inputs = None
+        if retain_for_explanation:
+            inputs = ExplanationInputs(queries.copy(), tuple(prepared[rows] for rows in selections))
         return PredictionRun(
             pd.Series(combined.array, index=queries.index, name="prediction"),
             tuple(selections),
+            inputs,
         )
 
 

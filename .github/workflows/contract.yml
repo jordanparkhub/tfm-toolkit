@@ -18,3 +18,4 @@ jobs:
       - run: python examples/context_engineering/agent_example.py
       - run: python examples/context_engineering/nearest_context.py
       - run: python benchmarks/context_engineering/per_query_context_selection/benchmark.py --repeats 1
+      - run: python examples/interpretability/feature_shapley.py

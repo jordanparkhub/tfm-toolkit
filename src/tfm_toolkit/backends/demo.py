@@ -6,6 +6,8 @@ import pandas as pd
 class ContextMean:
     """Offline demo backend that returns the mean label of its context."""
 
+    task = "regression"
+
     def prepare(self, X_context: pd.DataFrame, y_context: pd.Series):
         mean = y_context.mean()
 

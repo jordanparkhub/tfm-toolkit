@@ -11,8 +11,10 @@
 3. `predict_with_context` returns a `PredictionRun`. Its predictions and context
    selections follow query position, even with duplicate index labels.
    Context positions refer to the fitted table in its original row order.
-   Keep that table and the queries if later analysis needs them. The run
-   holds only predictions and positions.
+   By default the run stores predictions and positions only. With
+   `retain_for_explanation=True` it also holds a copy of the queries and
+   references to their prepared regression predictors. This lets
+   [Feature Shapley](feature-shapley.md) reuse the original context.
 
 ## Where code belongs
 
@@ -21,7 +23,7 @@
 | `core` | Predictor, result types and protocols shared by policies and adapters |
 | `backends` | Provider calls and the offline demo backend |
 | `context_engineering` | Python policies that determine which data the model sees |
-| `interpretability` | Reserved for future prediction analysis |
+| `interpretability` | Fixed-context feature attribution for regression |
 | `tools` | Agent decisions, schemas, validation and result descriptions |
 
 The Python API works independently of agent tools. The

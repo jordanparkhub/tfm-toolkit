@@ -1,1 +1,5 @@
-"""Reserved for methods that explain predictions."""
+"""Explain predictions made with a fixed context."""
+
+from .shapley import FeatureShapley, ShapleyResult
+
+__all__ = ["FeatureShapley", "ShapleyResult"]
