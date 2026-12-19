@@ -3,12 +3,12 @@ import unittest
 
 import pandas as pd
 
+from tfm_toolkit.backends.demo import ContextMean
 from tfm_toolkit.tools.context_engineering.per_query_context_selection import (
     ContextPredictionTools,
     EligibleHistory,
     tool_definitions,
 )
-from tfm_toolkit.backends.demo import ContextMean
 
 
 class ContextToolCallTests(unittest.TestCase):
@@ -39,12 +39,23 @@ class ContextToolCallTests(unittest.TestCase):
         self.assertEqual(result["status"], "ok")
         self.assertEqual(result["similarity_columns_used"], ["x"])
         self.assertEqual(result["history_scope"], inspection["history_scope"])
-        self.assertEqual(result["predictions"], [
-            {"query_position": 0, "prediction": 11, "context_rows_used": 2,
-             "context_row_positions": [2, 3]},
-            {"query_position": 1, "prediction": 1, "context_rows_used": 2,
-             "context_row_positions": [0, 1]},
-        ])
+        self.assertEqual(
+            result["predictions"],
+            [
+                {
+                    "query_position": 0,
+                    "prediction": 11,
+                    "context_rows_used": 2,
+                    "context_row_positions": [2, 3],
+                },
+                {
+                    "query_position": 1,
+                    "prediction": 1,
+                    "context_rows_used": 2,
+                    "context_row_positions": [0, 1],
+                },
+            ],
+        )
 
     def test_full_route_and_budget_above_available_history(self):
         full = self.tools.call("predict_with_context", {"policy": "full"})
@@ -61,9 +72,7 @@ class ContextToolCallTests(unittest.TestCase):
         self.assertEqual(nearest["predictions"][0]["context_rows_used"], 4)
 
     def test_missing_history_stops_before_prediction(self):
-        tools = ContextPredictionTools(
-            backend=ContextMean(), queries=self.queries, history=None
-        )
+        tools = ContextPredictionTools(backend=ContextMean(), queries=self.queries, history=None)
         inspection = tools.call("describe_prediction_context", {})
         self.assertFalse(inspection["history_available"])
         result = tools.call("predict_with_context", {"policy": "full"})

@@ -24,13 +24,9 @@ class RecordingBackend:
 
 class PredictionTests(unittest.TestCase):
     def setUp(self):
-        self.X_context = pd.DataFrame(
-            {"x": [0.0, 1.0, 10.0, 11.0], "group": ["a", "b", "a", "b"]}
-        )
+        self.X_context = pd.DataFrame({"x": [0.0, 1.0, 10.0, 11.0], "group": ["a", "b", "a", "b"]})
         self.y_context = pd.Series([0, 2, 10, 12], name="y")
-        self.X_query = pd.DataFrame(
-            {"group": ["a", "b", "a"], "x": [0.0, 11.0, 1.0]}, index=[7, 3, 7]
-        )
+        self.X_query = pd.DataFrame({"group": ["a", "b", "a"], "x": [0.0, 11.0, 1.0]}, index=[7, 3, 7])
         self.backend = RecordingBackend()
 
     def test_full_context_is_prepared_once_and_reused(self):

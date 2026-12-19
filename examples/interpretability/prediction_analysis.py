@@ -38,7 +38,11 @@ if __name__ == "__main__":
     print(features.response_curves["temperature"])
     print(context_effects(run).removals)
     print(context_contributions(run, reference_positions=[0]).contributions)
-    print(counterfactuals(
-        run, target=10, direction="at_least",
-        allowed_values={"temperature": [2, 3, 4, 5], "pressure": [1, 2]},
-    ).candidates)
+    print(
+        counterfactuals(
+            run,
+            target=10,
+            direction="at_least",
+            allowed_values={"temperature": [2, 3, 4, 5], "pressure": [1, 2]},
+        ).candidates
+    )

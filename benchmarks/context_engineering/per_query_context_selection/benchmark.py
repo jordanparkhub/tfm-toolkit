@@ -32,9 +32,7 @@ def make_task(task: str) -> tuple[pd.DataFrame, pd.DataFrame, np.ndarray]:
 
 def run_task(backend: Backend, task: str, repeats: int) -> dict[str, dict[str, float]]:
     context, queries, expected = make_task(task)
-    static_rows = np.random.default_rng(SEED).choice(
-        len(context), size=CONTEXT_SIZE, replace=False
-    )
+    static_rows = np.random.default_rng(SEED).choice(len(context), size=CONTEXT_SIZE, replace=False)
     policies = {
         "full": (context, None),
         "static": (context.iloc[sorted(static_rows)], None),
@@ -66,19 +64,26 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--backend", choices=("demo", "causilo"), default="demo")
     parser.add_argument("--repeats", type=int, default=5)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     args = parser.parse_args()
+    if args.backend == "demo" and args.device != "cpu":
+        parser.error("The demo backend uses CPU. Select --backend causilo for CUDA.")
     if args.repeats < 1:
         parser.error("--repeats must be positive")
 
-    backend = ContextMean() if args.backend == "demo" else Causilo(
-        "regression", device="cpu", model_version="1.5", random_state=SEED
+    backend = (
+        ContextMean()
+        if args.backend == "demo"
+        else Causilo("regression", device=args.device, model_version="1.5", random_state=SEED)
     )
     results = {
-        task: run_task(backend, task, args.repeats)
-        for task in ("local_signal", "constant_target")
+        task: run_task(backend, task, args.repeats) for task in ("local_signal", "constant_target")
     }
     output = {
+        "workload": "synthetic/context-selection-v1",
         "backend": args.backend,
+        "device": args.device,
+        "context_rows": CONTEXT_ROWS,
         "seed": SEED,
         "query_rows": QUERY_ROWS,
         "repeats": args.repeats,
@@ -87,6 +92,13 @@ def main() -> None:
     }
     if args.backend == "causilo":
         output["versions"]["causilo"] = version("causilo")
+        output["versions"]["torch"] = version("torch")
+        output["model_version"] = "1.5"
+        if args.device == "cuda":
+            import torch
+
+            output["gpu"] = torch.cuda.get_device_name()
+            output["peak_allocated_bytes"] = torch.cuda.max_memory_allocated()
     print(json.dumps(output, indent=2))
 
     if args.backend == "demo":

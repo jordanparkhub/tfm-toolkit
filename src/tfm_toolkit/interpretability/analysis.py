@@ -10,15 +10,19 @@ import pandas as pd
 from ..core import PredictionRun
 from ._prediction import PredictionTarget
 from .context_effects import ContextEffects, _validate_positions, context_effects
-from .counterfactuals import _search
+from .counterfactuals import Counterfactual, _search
 from .dashboard import PredictionDashboard, _view
 from .feature_effects import _default_grid, _response, _response_grids, feature_contributions
 from .shapley import FeatureShapley
 
 
 def analyze(
-    run: PredictionRun, *, query_position: int | None = None, class_label: Hashable | None = None,
-    explainer: FeatureShapley | None = None, feature_labels: Mapping[Hashable, str] | None = None,
+    run: PredictionRun,
+    *,
+    query_position: int | None = None,
+    class_label: Hashable | None = None,
+    explainer: FeatureShapley | None = None,
+    feature_labels: Mapping[Hashable, str] | None = None,
 ) -> "PredictionAnalysis":
     """Select one retained prediction without running inference. Start a new session for a new output."""
     selected = PredictionTarget.select(run, query_position, class_label)
@@ -46,8 +50,9 @@ class PredictionAnalysis:
     def _score(self, rows):
         # Preserve column dtypes and scalar types (e.g. True vs 1) across batches.
         schema = tuple(rows.dtypes)
-        keys = [(schema, tuple((type(x), x) for x in row))
-                for row in rows.itertuples(index=False, name=None)]
+        keys = [
+            (schema, tuple((type(x), x) for x in row)) for row in rows.itertuples(index=False, name=None)
+        ]
         try:
             missing = {key: i for i, key in enumerate(keys) if key not in self._scores}
         except TypeError:  # Unhashable object-valued cells cannot be cached safely.
@@ -64,7 +69,9 @@ class PredictionAnalysis:
         """Compute feature attribution once. Use feature_response for input edits."""
         if self._attribution is None:
             self._attribution = feature_contributions(
-                self._selected.run, explainer=self._explainer, **self._settings,
+                self._selected.run,
+                explainer=self._explainer,
+                **self._settings,
             )
         return self._view(attribution=self._attribution, result=deepcopy(self._attribution))
 
@@ -98,26 +105,43 @@ class PredictionAnalysis:
         return self._view(removals=rows, result=result)
 
     def counterfactuals(
-        self, *, target: float, allowed_values: Mapping[Hashable, Iterable],
+        self,
+        *,
+        target: float,
+        allowed_values: Mapping[Hashable, Iterable],
         direction: Literal["at_least", "at_most"] = "at_most",
-        max_evaluations: int = 1024, top_k: int = 5,
+        max_evaluations: int = 1024,
+        top_k: int = 5,
     ) -> PredictionDashboard:
         """Search allowed edits at fixed context. The budget counts cached edits too."""
-        trace = []
-        result = _search(self._selected, target, direction, allowed_values, max_evaluations,
-                         top_k, score=self._score, trace=trace)
+        trace: list[Counterfactual] = []
+        result = _search(
+            self._selected,
+            target,
+            direction,
+            allowed_values,
+            max_evaluations,
+            top_k,
+            score=self._score,
+            trace=trace,
+        )
         trace.sort(key=lambda item: (len(item.changes), item.distance))
         self._search = (target, direction, top_k, result, trace)
         return self._view(search=self._search, result=deepcopy(result))
 
     def dashboard(self) -> PredictionDashboard:
         """Snapshot completed analyses, using the latest grid per feature and latest search."""
-        return self._view(attribution=self._attribution, curves=self._curves,
-                          removals=self._removals, search=self._search)
+        return self._view(
+            attribution=self._attribution,
+            curves=self._curves,
+            removals=self._removals,
+            search=self._search,
+        )
 
 
 def prediction_dashboard(
-    run: PredictionRun, *,
+    run: PredictionRun,
+    *,
     query_position: int | None = None,
     class_label: Hashable | None = None,
     features: Mapping[Hashable, Iterable] | Sequence[Hashable] | None = None,
@@ -136,13 +160,22 @@ def prediction_dashboard(
     """
     if (target is None) != (allowed_values is None):
         raise ValueError("Supply both target and allowed_values for counterfactual search.")
-    session = analyze(run, query_position=query_position, class_label=class_label,
-                      explainer=explainer, feature_labels=feature_labels)
+    session = analyze(
+        run,
+        query_position=query_position,
+        class_label=class_label,
+        explainer=explainer,
+        feature_labels=feature_labels,
+    )
     attribution = session.feature_effects().result
     for name, values in _response_grids(session._selected, attribution, features).items():
         session.feature_response(name, values)
     session.context_effects(row_positions)
-    if target is not None:
-        session.counterfactuals(target=target, direction=direction, allowed_values=allowed_values,
-                                max_evaluations=max_evaluations)
+    if target is not None and allowed_values is not None:
+        session.counterfactuals(
+            target=target,
+            direction=direction,
+            allowed_values=allowed_values,
+            max_evaluations=max_evaluations,
+        )
     return session.dashboard()

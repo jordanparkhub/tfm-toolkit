@@ -2,6 +2,8 @@
 
 from tfm_toolkit._benchmark.benchmark import main, make_task, run_task
 
+__all__ = ["main", "make_task", "run_task"]
+
 
 if __name__ == "__main__":
     main()

@@ -37,14 +37,15 @@ def main() -> None:
     for explainer in [
         FeatureShapley(masker="missing", estimator="exact"),
         FeatureShapley(
-            masker="background", background=context, estimator="permutation",
-            n_permutations=128, random_state=42,
+            masker="background",
+            background=context,
+            estimator="permutation",
+            n_permutations=128,
+            random_state=42,
         ),
     ]:
         result = explainer.explain(run)
-        np.testing.assert_allclose(
-            result.values.sum(axis=1) + result.base_values, result.predictions
-        )
+        np.testing.assert_allclose(result.values.sum(axis=1) + result.base_values, result.predictions)
         print(result.masker, result.estimator)
         print(pd.concat([result.base_values, result.values, result.predictions], axis=1))
 

@@ -15,7 +15,9 @@ def main():
     args = parser.parse_args()
     history, _, run = churn_run()
     analysis = analyze(
-        run, class_label="churn", feature_labels=LABELS,
+        run,
+        class_label="churn",
+        feature_labels=LABELS,
         explainer=FeatureShapley(masker="background", background=history.iloc[:16], estimator="exact"),
     )
     analysis.feature_effects()

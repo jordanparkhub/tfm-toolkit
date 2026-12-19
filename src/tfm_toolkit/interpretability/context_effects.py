@@ -31,7 +31,10 @@ class ContextContributions:
 
 
 def context_effects(
-    run: PredictionRun, *, query_position: int | None = None, class_label=None,
+    run: PredictionRun,
+    *,
+    query_position: int | None = None,
+    class_label=None,
     row_positions: Sequence[int] | None = None,
 ) -> ContextEffects:
     """Remove one selected row at a time and score the remaining context."""
@@ -41,7 +44,7 @@ def context_effects(
     _validate_positions(positions, selected)
     if target.inputs.context is None or target.inputs.prepare_context is None:
         raise ValueError("This run has no retained context. Create a new PredictionRun.")
-    rows = []
+    rows: list[tuple[int, float, float, str | None]] = []
     for position in positions:
         try:
             prediction = target.score_context([row for row in selected if row != position])
@@ -50,15 +53,20 @@ def context_effects(
         else:
             rows.append((position, prediction, prediction - target.prediction, None))
     return ContextEffects(
-        target.prediction, target.class_label,
+        target.prediction,
+        target.class_label,
         pd.DataFrame(rows, columns=["context_position", "prediction", "change", "error"]),
     )
 
 
 def context_contributions(
-    run: PredictionRun, *, reference_positions: Sequence[int],
-    query_position: int | None = None, class_label=None,
-    n_permutations: int | None = None, random_state: int = 0,
+    run: PredictionRun,
+    *,
+    reference_positions: Sequence[int],
+    query_position: int | None = None,
+    class_label=None,
+    n_permutations: int | None = None,
+    random_state: int = 0,
 ) -> ContextContributions:
     """Attribute selected rows above a nonempty subset held in every coalition.
 
@@ -80,7 +88,11 @@ def context_contributions(
             raise ValueError("Set n_permutations for more than ten non-reference rows.")
         masks = range(full + 1)
     else:
-        if isinstance(n_permutations, bool) or not isinstance(n_permutations, Integral) or n_permutations < 2:
+        if (
+            isinstance(n_permutations, bool)
+            or not isinstance(n_permutations, Integral)
+            or n_permutations < 2
+        ):
             raise ValueError("n_permutations must be an integer of at least two.")
         rng = np.random.default_rng(random_state)
         orders = np.stack([rng.permutation(width) for _ in range(n_permutations)])
@@ -99,15 +111,21 @@ def context_contributions(
     else:
         values, errors = estimators.permutation(scores, orders)
     return ContextContributions(
-        target.prediction, float(scores[0][0]), target.class_label,
+        target.prediction,
+        float(scores[0][0]),
+        target.class_label,
         pd.Series(values[:, 0], index=players, name="contribution"),
         None if errors is None else pd.Series(errors[:, 0], index=players, name="standard_error"),
-        reference, len(scores) - 1,
+        reference,
+        len(scores) - 1,
     )
 
 
 def _validate_positions(positions, selected):
-    if any(isinstance(row, bool) or not isinstance(row, Integral) or row not in selected for row in positions):
+    if any(
+        isinstance(row, bool) or not isinstance(row, Integral) or row not in selected
+        for row in positions
+    ):
         raise ValueError("Use row positions from the query's selected context.")
     if len(set(positions)) != len(positions):
         raise ValueError("Context positions must be unique.")

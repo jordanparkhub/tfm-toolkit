@@ -11,8 +11,7 @@ PredictBatch = Callable[[pd.DataFrame], pd.Series]
 class PredictClasses(Protocol):
     """Optional probability interface on a prepared classification predictor."""
 
-    def __call__(self, X_query: pd.DataFrame) -> pd.Series:
-        ...
+    def __call__(self, X_query: pd.DataFrame) -> pd.Series: ...
 
     def predict_proba(self, X_query: pd.DataFrame) -> pd.DataFrame:
         """Return one column per fitted class, named with the class label."""
@@ -33,5 +32,4 @@ SelectContext = Callable[[pd.DataFrame], Iterator[tuple[int, ...]]]
 class ContextPolicy(Protocol):
     """Prepare a selector that yields one tuple of context row positions per query."""
 
-    def prepare(self, X_context: pd.DataFrame, y_context: pd.Series) -> SelectContext:
-        ...
+    def prepare(self, X_context: pd.DataFrame, y_context: pd.Series) -> SelectContext: ...

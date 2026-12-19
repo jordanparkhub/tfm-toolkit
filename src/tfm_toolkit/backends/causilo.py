@@ -10,17 +10,13 @@ from ..core.protocols import PredictBatch
 class Causilo:
     """Prepare a local Causilo 1.5.1 estimator for a labeled context."""
 
-    def __init__(
-        self, task: Literal["classification", "regression"], **model_options: Any
-    ) -> None:
+    def __init__(self, task: Literal["classification", "regression"], **model_options: Any) -> None:
         if task not in ("classification", "regression"):
             raise ValueError("Causilo task must be 'classification' or 'regression'.")
         self.task = task
         self.model_options = model_options
 
-    def prepare(
-        self, X_context: pd.DataFrame, y_context: pd.Series
-    ) -> PredictBatch:
+    def prepare(self, X_context: pd.DataFrame, y_context: pd.Series) -> PredictBatch:
         if self.task == "classification" and y_context.nunique() < 2:
             raise ValueError(
                 "Causilo classification needs at least two classes in the selected "
@@ -36,9 +32,7 @@ class Causilo:
                 "Install the Causilo extra with python -m pip install -e '.[causilo]'."
             ) from error
 
-        estimator_class = (
-            CausiloClassifier if self.task == "classification" else CausiloRegressor
-        )
+        estimator_class = CausiloClassifier if self.task == "classification" else CausiloRegressor
         estimator = estimator_class(**self.model_options)
         estimator.fit(X_context, y_context)
 

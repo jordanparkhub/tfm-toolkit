@@ -58,8 +58,11 @@ class ClassificationShapleyTests(unittest.TestCase):
                 with self.subTest(estimator=estimator, masker=masker):
                     background = self.features if masker == "background" else None
                     result = FeatureShapley(
-                        masker=masker, background=background, estimator=estimator,
-                        batch_size=3, random_state=42,
+                        masker=masker,
+                        background=background,
+                        estimator=estimator,
+                        batch_size=3,
+                        random_state=42,
                     ).explain(run)
                     self.assertIsInstance(result, ClassificationShapleyResult)
                     self.assertEqual(result.predictions.columns.tolist(), ["b", "a", "c"])

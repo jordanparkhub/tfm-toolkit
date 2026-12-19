@@ -24,9 +24,14 @@ def main() -> None:
     for name, arguments in [
         ("describe_prediction_context", {}),
         ("predict_with_context", {"policy": "full"}),
-        ("predict_with_context", {
-            "policy": "nearest", "similarity_columns": ["x"], "max_context_rows": 3,
-        }),
+        (
+            "predict_with_context",
+            {
+                "policy": "nearest",
+                "similarity_columns": ["x"],
+                "max_context_rows": 3,
+            },
+        ),
     ]:
         print(json.dumps({"tool": name, "arguments": arguments, "result": tools.call(name, arguments)}))
 

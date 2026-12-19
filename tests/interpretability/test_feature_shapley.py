@@ -71,9 +71,9 @@ class FeatureShapleyTests(unittest.TestCase):
                     masker=masker, background=background, random_state=42, n_permutations=512
                 )
                 result = explainer.explain(self.run)
-                exact = FeatureShapley(
-                    masker=masker, background=background, estimator="exact"
-                ).explain(self.run)
+                exact = FeatureShapley(masker=masker, background=background, estimator="exact").explain(
+                    self.run
+                )
                 pd.testing.assert_frame_equal(result.values, explainer.explain(self.run).values)
                 self.assertEqual(result.n_evaluations, exact.n_evaluations)
                 self.assertTrue((result.standard_errors > 0).all().all())
@@ -126,9 +126,7 @@ class FeatureShapleyTests(unittest.TestCase):
         run = self.predictor.fit(context, self.labels).predict_with_context(
             self.query.assign(dummy=99), retain_for_explanation=True
         )
-        result = FeatureShapley(
-            masker="missing", estimator="exact", batch_size=1
-        ).explain(run)
+        result = FeatureShapley(masker="missing", estimator="exact", batch_size=1).explain(run)
         np.testing.assert_allclose(result.values, [[6, 4, 0]])
         self.assertEqual(result.n_evaluations, 8)
 

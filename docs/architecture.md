@@ -43,3 +43,16 @@ The old `tfm_toolkit.prediction` and
 `tfm_toolkit.tools.context.per_query_context_selection` paths forward to the
 same implementations. The package mappings in `pyproject.toml` keep the old
 example and benchmark commands available in installed wheels.
+
+## Research and delivery
+
+Use [experiments](../experiments/) for exploration, [benchmarks](../benchmarks/)
+for repeatable comparisons and [evaluations](../evaluations/) for reviewed
+evidence. The installed library should run independently of research scripts.
+The legacy example and benchmark entry points above are compatibility exports.
+
+Keep new algorithms in the package for their user task. Add shared protocols
+to `core` when multiple workflows need them. Compose public APIs in
+`pipelines` once a workflow spans multiple tasks. Keep renderers near their
+results until multiple tasks share them. Create packages with their first
+working implementation. See the [API guidelines](development.md#public-api-and-results).

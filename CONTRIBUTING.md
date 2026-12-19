@@ -3,7 +3,10 @@
 This guide is for repository changes. For using an existing tool, start with
 the [Tools list](README.md#tools) and its README.
 
-Start with the four mandatory checks in [Designing tools for LLMs](docs/tool-design.md).
+See the [roadmap](docs/roadmap.md) and [development workflow](docs/development.md)
+for the engineering checklist and setup.
+
+For agent tools, start with the four mandatory checks in [Designing tools for LLMs](docs/tool-design.md).
 Review the decision and its acceptance cases before choosing the callable
 shape. Add a tool to the index when its public path and acceptance cases run.
 Follow [Per-Query Context Selection](src/tfm_toolkit/tools/context_engineering/per_query_context_selection/README.md)
@@ -74,8 +77,8 @@ inference in the backend adapter. Expose capabilities as tools need them.
 Install from the repository root and run the offline contract tests.
 
 ```sh
-python -m pip install -e .
-python -m unittest discover -s tests
+uv sync --locked
+uv run --locked python -m pytest -q
 ```
 
 Run the affected tool's documented example when changing its public behavior.

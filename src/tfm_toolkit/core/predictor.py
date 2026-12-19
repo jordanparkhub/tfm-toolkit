@@ -87,8 +87,11 @@ class Predictor:
                     probabilities = score_probabilities(queries)
                     scorer = score_probabilities
                 inputs = ExplanationInputs(
-                    queries.copy(), (scorer,) * len(queries), probabilities,
-                    (features, labels), self.backend.prepare,
+                    queries.copy(),
+                    (scorer,) * len(queries),
+                    probabilities,
+                    (features, labels),
+                    self.backend.prepare,
                 )
             return PredictionRun(predictions, (positions,) * len(queries), inputs)
 
@@ -126,8 +129,11 @@ class Predictor:
             if probability_groups:
                 probabilities = pd.concat(probability_groups).sort_index().set_axis(queries.index)
             inputs = ExplanationInputs(
-                queries.copy(), tuple(prepared[rows] for rows in selections), probabilities,
-                (features, labels), self.backend.prepare,
+                queries.copy(),
+                tuple(prepared[rows] for rows in selections),
+                probabilities,
+                (features, labels),
+                self.backend.prepare,
             )
         return PredictionRun(
             pd.Series(combined.array, index=queries.index, name="prediction"),
@@ -158,7 +164,9 @@ def _probability_scorer(
             or len(result.columns) != len(context_classes)
             or not context_classes.isin(result.columns).all()
         ):
-            raise ValueError("predict_proba must return a DataFrame aligned to query rows and fitted classes.")
+            raise ValueError(
+                "predict_proba must return a DataFrame aligned to query rows and fitted classes."
+            )
         if any(dtype.kind not in "iuf" for dtype in result.dtypes):
             raise ValueError("predict_proba must return real numeric probabilities.")
         values = result.to_numpy(dtype=float, na_value=np.nan)

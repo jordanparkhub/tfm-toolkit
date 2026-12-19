@@ -1,9 +1,8 @@
 import unittest
 
-from tfm_toolkit import Predictor
+from tfm_toolkit import Predictor, prediction
 from tfm_toolkit.context_engineering import NearestContext
 from tfm_toolkit.core import PredictionRun
-from tfm_toolkit import prediction
 from tfm_toolkit.tools.context import per_query_context_selection as legacy
 from tfm_toolkit.tools.context.per_query_context_selection import agent
 from tfm_toolkit.tools.context_engineering import per_query_context_selection as current

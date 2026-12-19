@@ -1,7 +1,7 @@
 """Local query-feature attribution using the original prepared predictors."""
 
 from numbers import Integral
-from typing import Literal
+from typing import Literal, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -10,6 +10,15 @@ from ...core import PredictionRun
 from . import estimators
 from .maskers import numeric_scores, score_masks
 from .result import ClassificationShapleyResult, ShapleyResult
+
+
+class _Metadata(TypedDict):
+    n_evaluations: int
+    masker: str
+    estimator: str
+    n_permutations: int | None
+    random_state: int | None
+    background_size: int | None
 
 
 class FeatureShapley:
@@ -44,12 +53,12 @@ class FeatureShapley:
             isinstance(random_state, bool) or not isinstance(random_state, Integral) or random_state < 0
         ):
             raise ValueError("random_state must be a nonnegative integer or None.")
-        self.masker = masker
-        self.background = None if background is None else background.copy()
-        self.estimator = estimator
-        self.n_permutations = int(n_permutations)
-        self.random_state = random_state
-        self.batch_size = int(batch_size)
+        self.masker: Literal["missing", "background"] = masker
+        self.background: pd.DataFrame | None = None if background is None else background.copy()
+        self.estimator: Literal["exact", "permutation"] = estimator
+        self.n_permutations: int = int(n_permutations)
+        self.random_state: int | None = random_state
+        self.batch_size: int = int(batch_size)
 
     def explain(self, run: PredictionRun) -> ShapleyResult | ClassificationShapleyResult:
         """Explain a run created with retain_for_explanation=True."""
@@ -87,6 +96,7 @@ class FeatureShapley:
                 masks = sorted({0, *(after for _, _, after in estimators.paths(orders))})
             else:
                 masks = list(range(full + 1))
+
             def score(batch: pd.DataFrame) -> np.ndarray:
                 result = predict(batch)
                 if probabilities is None:
@@ -103,11 +113,12 @@ class FeatureShapley:
             evaluations += count
             bases[pos] = scores[0]
             if sampled:
+                assert errors is not None
                 values[pos], errors[pos] = estimators.permutation(scores, orders)
             else:
                 values[pos] = estimators.exact(scores, width)
 
-        metadata = {
+        metadata: _Metadata = {
             "n_evaluations": evaluations,
             "masker": self.masker,
             "estimator": self.estimator,
@@ -120,9 +131,9 @@ class FeatureShapley:
                 values=pd.DataFrame(values[:, :, 0], index=queries.index, columns=queries.columns),
                 base_values=pd.Series(bases[:, 0], index=queries.index, name="baseline"),
                 predictions=run.predictions.copy(),
-                standard_errors=None if errors is None else pd.DataFrame(
-                    errors[:, :, 0], index=queries.index, columns=queries.columns
-                ),
+                standard_errors=None
+                if errors is None
+                else pd.DataFrame(errors[:, :, 0], index=queries.index, columns=queries.columns),
                 **metadata,
             )
 

@@ -30,16 +30,24 @@ class Counterfactuals:
 
 
 def counterfactuals(
-    run: PredictionRun, *, target: float, direction: Literal["at_least", "at_most"],
-    allowed_values: Mapping[Hashable, Iterable], query_position: int | None = None,
-    class_label: Hashable | None = None, max_evaluations: int = 1024, top_k: int = 5,
+    run: PredictionRun,
+    *,
+    target: float,
+    direction: Literal["at_least", "at_most"],
+    allowed_values: Mapping[Hashable, Iterable],
+    query_position: int | None = None,
+    class_label: Hashable | None = None,
+    max_evaluations: int = 1024,
+    top_k: int = 5,
 ) -> Counterfactuals:
     """Search a finite grid with context fixed, trying fewer edits first."""
     outcome = PredictionTarget.select(run, query_position, class_label)
     return _search(outcome, target, direction, allowed_values, max_evaluations, top_k)
 
 
-def _search(outcome, target, direction, allowed_values, max_evaluations, top_k, *, score=None, trace=None):
+def _search(
+    outcome, target, direction, allowed_values, max_evaluations, top_k, *, score=None, trace=None
+):
     if direction not in ("at_least", "at_most"):
         raise ValueError("Choose direction='at_least' or 'at_most'.")
     if not isinstance(target, Real) or not np.isfinite(target):
@@ -65,8 +73,11 @@ def _search(outcome, target, direction, allowed_values, max_evaluations, top_k, 
 
     if meets(outcome.prediction):
         return Counterfactuals(
-            outcome.prediction, outcome.class_label, (Counterfactual({}, outcome.prediction, 0.0),),
-            0, True,
+            outcome.prediction,
+            outcome.class_label,
+            (Counterfactual({}, outcome.prediction, 0.0),),
+            0,
+            True,
         )
 
     grid = _grid(choices)
@@ -92,8 +103,11 @@ def _search(outcome, target, direction, allowed_values, max_evaluations, top_k, 
     complete = next(grid, None) is None
     candidates.sort(key=lambda item: (len(item.changes), item.distance))
     return Counterfactuals(
-        outcome.prediction, outcome.class_label, tuple(candidates[:top_k]),
-        max_evaluations - remaining, complete,
+        outcome.prediction,
+        outcome.class_label,
+        tuple(candidates[:top_k]),
+        max_evaluations - remaining,
+        complete,
     )
 
 
@@ -117,7 +131,8 @@ def _options(original, values):
         scale = 0.0
     return [
         (value, abs(float(value) - float(original)) / scale if scale else 1.0)
-        for value in values if pd.isna(original) or value != original
+        for value in values
+        if pd.isna(original) or value != original
     ]
 
 

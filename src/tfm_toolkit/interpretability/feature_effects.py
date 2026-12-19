@@ -27,7 +27,10 @@ class FeatureEffects:
 
 
 def feature_contributions(
-    run: PredictionRun, *, query_position: int | None = None, class_label: Hashable | None = None,
+    run: PredictionRun,
+    *,
+    query_position: int | None = None,
+    class_label: Hashable | None = None,
     explainer: FeatureShapley | None = None,
 ) -> FeatureContributions:
     """Attribute a single prediction to its query features."""
@@ -45,10 +48,15 @@ def feature_contributions(
         score = inputs.predictors[target.position]
 
     selected = replace(
-        inputs, queries=target.query, predictors=(score,), probabilities=probabilities,
+        inputs,
+        queries=target.query,
+        predictors=(score,),
+        probabilities=probabilities,
     )
     one_query = PredictionRun(
-        run.predictions.iloc[[target.position]], (target.context_positions,), selected,
+        run.predictions.iloc[[target.position]],
+        (target.context_positions,),
+        selected,
     )
     if explainer is None:
         replay_context = inputs.context
@@ -68,12 +76,18 @@ def feature_contributions(
         contributions = contributions.droplevel("class")
         if errors is not None:
             errors = errors.droplevel("class")
-    return FeatureContributions(target.prediction, float(baseline), contributions, errors, target.class_label)
+    return FeatureContributions(
+        target.prediction, float(baseline), contributions, errors, target.class_label
+    )
 
 
 def feature_response(
-    run: PredictionRun, feature: Hashable, values: Iterable, *,
-    query_position: int | None = None, class_label: Hashable | None = None,
+    run: PredictionRun,
+    feature: Hashable,
+    values: Iterable,
+    *,
+    query_position: int | None = None,
+    class_label: Hashable | None = None,
 ) -> pd.DataFrame:
     """Score a series of values for one feature at fixed context."""
     target = PredictionTarget.select(run, query_position, class_label)
@@ -94,20 +108,25 @@ def _response(target, feature, values, *, score=None):
 
 
 def feature_effects(
-    run: PredictionRun, *,
+    run: PredictionRun,
+    *,
     features: Mapping[Hashable, Iterable] | Sequence[Hashable] | None = None,
-    query_position: int | None = None, class_label: Hashable | None = None,
+    query_position: int | None = None,
+    class_label: Hashable | None = None,
     explainer: FeatureShapley | None = None,
 ) -> FeatureEffects:
     """Combine attribution with response curves for the same query and output."""
     target = PredictionTarget.select(run, query_position, class_label)
     attribution = feature_contributions(
-        run, query_position=target.position, class_label=target.class_label, explainer=explainer,
+        run,
+        query_position=target.position,
+        class_label=target.class_label,
+        explainer=explainer,
     )
     grids = _response_grids(target, attribution, features)
-    return FeatureEffects(attribution, {
-        feature: _response(target, feature, values) for feature, values in grids.items()
-    })
+    return FeatureEffects(
+        attribution, {feature: _response(target, feature, values) for feature, values in grids.items()}
+    )
 
 
 def _response_grids(target, attribution, features):
@@ -155,10 +174,10 @@ def _default_grid(column: pd.Series, current) -> list:
         if not len(observed):
             return []
         points = np.linspace(0, len(observed) - 1, min(9, len(observed))).astype(int)
-        values = set(observed[points])
+        numeric_values = set(observed[points])
         if not pd.isna(current) and np.isfinite(current):
-            values.add(current)
-        return sorted(values)
+            numeric_values.add(current)
+        return sorted(numeric_values)
     values = list(observed[:9])
     if not pd.isna(current) and current not in values:
         values.append(current)

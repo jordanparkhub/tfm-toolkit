@@ -21,3 +21,27 @@ tfm_toolkit = "src/tfm_toolkit"
 
 [tool.setuptools.package-data]
 "tfm_toolkit.interpretability" = ["_prediction_dashboard.html"]
+
+[dependency-groups]
+dev = [
+    "mypy==1.18.2",
+    "pytest>=8.4,<10",
+    "ruff==0.14.10",
+]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 105
+extend-exclude = ["build"]
+
+[tool.ruff.lint]
+select = ["E4", "E7", "E9", "F", "I"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers --strict-config"
+
+[tool.mypy]
+files = ["src/tfm_toolkit"]
+warn_unused_ignores = true
+ignore_missing_imports = true

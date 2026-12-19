@@ -1,0 +1,21 @@
+version: 2
+workspace: /workspace
+results: /results
+environment: tabular-eval-runtime:v1
+caches:
+  - id: causilo-1-5-checkpoints:v1
+    target: /inputs/checkpoints
+    read_only: true
+    shared: true
+command:
+  - bash
+  - -ec
+  - |
+    runtime=/opt/tabular-eval/runtime
+    python="$("$runtime/controller/bin/python" -c 'import json, sys; print(json.load(open(sys.argv[1]))["tabarena"]["python"])' "$runtime/registry.json")"
+    export PYTHONPATH="$(mktemp -d)"
+    uv pip install --python "$python" --target "$PYTHONPATH" --no-deps . causilo==1.5.1
+    export HF_HUB_CACHE=/inputs/checkpoints/data/hub HF_HUB_OFFLINE=1
+    exec "$python" benchmarks/run.py --output "$RESULT_DIR/context.json" \
+      benchmarks/context_engineering/per_query_context_selection/benchmark.py \
+      --backend causilo --device cuda --repeats 1

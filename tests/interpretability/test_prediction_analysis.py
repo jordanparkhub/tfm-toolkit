@@ -1,6 +1,6 @@
-import unittest
 import json
 import re
+import unittest
 from tempfile import TemporaryDirectory
 
 import numpy as np
@@ -59,7 +59,8 @@ class PredictionAnalysisTests(unittest.TestCase):
 
     def test_feature_effects_composes_attribution_and_response(self):
         result = feature_effects(
-            self.run, features={"x": [0, 1, 9]},
+            self.run,
+            features={"x": [0, 1, 9]},
             explainer=FeatureShapley(masker="missing", estimator="exact"),
         )
         self.assertEqual(result.attribution.baseline, 7)
@@ -77,7 +78,9 @@ class PredictionAnalysisTests(unittest.TestCase):
         self.assertEqual(result.removals["context_position"].tolist(), [0, 1, 2])
         self.assertEqual(result.removals["change"].tolist(), [-1, -2, -4])
         for permutations in (None, 8):
-            contribution = context_contributions(self.run, reference_positions=[0], n_permutations=permutations)
+            contribution = context_contributions(
+                self.run, reference_positions=[0], n_permutations=permutations
+            )
             self.assertEqual(contribution.baseline, 5)
             self.assertEqual(contribution.contributions.to_dict(), {1: 2, 2: 4})
         with self.assertRaisesRegex(ValueError, "selected context"):
@@ -97,16 +100,22 @@ class PredictionAnalysisTests(unittest.TestCase):
 
     def test_class_probability_response_and_counterfactual_agree(self):
         labels = pd.Series(["stay", "churn", "stay", "churn"], index=self.history.index)
-        run = Predictor(backend=Classifier()).fit(self.history, labels).predict_with_context(
-            self.query, retain_for_explanation=True
+        run = (
+            Predictor(backend=Classifier())
+            .fit(self.history, labels)
+            .predict_with_context(self.query, retain_for_explanation=True)
         )
         result = feature_effects(run, class_label="churn", features={"x": [1, 3]})
         np.testing.assert_allclose(result.response_curves["x"]["prediction"], [0.3, 0.5])
         self.assertAlmostEqual(
-            result.attribution.baseline + result.attribution.contributions.sum(), 0.3,
+            result.attribution.baseline + result.attribution.contributions.sum(),
+            0.3,
         )
         edits = counterfactuals(
-            run, class_label="churn", target=0.49, direction="at_least",
+            run,
+            class_label="churn",
+            target=0.49,
+            direction="at_least",
             allowed_values={"x": [2, 3]},
         )
         self.assertEqual(edits.candidates[0].changes, {"x": 3})
@@ -114,8 +123,12 @@ class PredictionAnalysisTests(unittest.TestCase):
 
     def test_dashboard_renders_real_analysis_and_unique_fragments(self):
         dashboard = prediction_dashboard(
-            self.run, features={"x": [1, 3]}, row_positions=[1], target=15,
-            direction="at_least", allowed_values={"x": [2, 3]},
+            self.run,
+            features={"x": [1, 3]},
+            row_positions=[1],
+            target=15,
+            direction="at_least",
+            allowed_values={"x": [2, 3]},
             feature_labels={"x": "</script>"},
         )
         fragment = dashboard.to_html(fragment=True)
@@ -140,6 +153,7 @@ class PredictionAnalysisTests(unittest.TestCase):
 
     def test_incremental_analysis_only_scores_new_edits(self):
         from unittest.mock import patch
+
         from tfm_toolkit.interpretability._prediction import PredictionTarget
 
         calls = []
@@ -165,6 +179,7 @@ class PredictionAnalysisTests(unittest.TestCase):
 
     def test_analysis_caches_attribution_and_removals(self):
         from unittest.mock import patch
+
         from tfm_toolkit.interpretability._prediction import PredictionTarget
 
         explainer = FeatureShapley(masker="missing", estimator="exact")
@@ -184,8 +199,13 @@ class PredictionAnalysisTests(unittest.TestCase):
 
     def test_session_class_selection_and_search_snapshot(self):
         labels = pd.Series(["stay", "churn", "stay", "churn"], index=self.history.index)
-        run = Predictor(backend=Classifier()).fit(self.history, labels).predict_with_context(
-            self.query, retain_for_explanation=True,
+        run = (
+            Predictor(backend=Classifier())
+            .fit(self.history, labels)
+            .predict_with_context(
+                self.query,
+                retain_for_explanation=True,
+            )
         )
         a = analyze(run, class_label="churn")
         self.assertAlmostEqual(a.prediction, 0.3)

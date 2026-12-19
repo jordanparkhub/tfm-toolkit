@@ -1,5 +1,20 @@
 # TFM Toolkit agent guide
 
+## Working on the roadmap
+
+- Start with [the roadmap](docs/roadmap.md), [architecture](docs/architecture.md)
+  and [development workflow](docs/development.md). Link evidence when checking
+  an item. Record missed targets and the next experiment.
+- Keep Causilo calls in adapters and reusable algorithms in task packages.
+  Type public APIs, preserve existing imports and keep rendering optional.
+- Explore in `experiments/`, freeze protocols in `benchmarks/` and publish
+  reviewed results in `evaluations/`. Keep raw runs and secrets out of Git.
+- Use locked uv dependencies. Run Ruff lint and format checks, mypy, pytest
+  and the wheel build using the commands in the development guide.
+- For NUMS research jobs follow [the run guide](docs/benchmarking.md#nums-studio).
+  Preview committed settings, wait for run approval, submit once and retain
+  the Request ID and durable results.
+
 ## Using a tool
 
 - Start at the [Tools list](README.md#tools). Inspect the implemented tool's
