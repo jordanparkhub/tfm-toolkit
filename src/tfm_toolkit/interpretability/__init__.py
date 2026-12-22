@@ -11,9 +11,18 @@ from .feature_effects import (
     feature_effects,
     feature_response,
 )
+from .responses import (
+    PartialDependence,
+    WhatIf,
+    partial_dependence,
+    partial_dependence_by_class,
+    what_if,
+    what_if_by_class,
+)
 from .shapley import ClassificationShapleyResult, FeatureShapley, ShapleyResult
 
 __all__ = [
+    "PartialDependence",
     "PredictionAnalysis",
     "analyze",
     "ClassificationShapleyResult",
@@ -25,12 +34,17 @@ __all__ = [
     "FeatureEffects",
     "FeatureShapley",
     "ShapleyResult",
+    "WhatIf",
     "context_contributions",
     "context_effects",
     "counterfactuals",
     "feature_contributions",
     "feature_effects",
     "feature_response",
+    "partial_dependence",
+    "partial_dependence_by_class",
+    "what_if",
+    "what_if_by_class",
     "PredictionDashboard",
     "prediction_dashboard",
 ]

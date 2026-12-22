@@ -102,6 +102,13 @@ to `counterfactuals`. See the [prediction analysis guide](docs/prediction-analys
 for the full workflow and [Feature Shapley](docs/feature-shapley.md) for the
 underlying attribution method.
 
+[Compare queries at fixed context](docs/prediction-analysis.md#compare-queries-at-fixed-context)
+with `partial_dependence` for individual curves and their average or `what_if`
+for named input edits. Set `batch_queries="auto"` to keep each prepared
+query group intact. For a classifier, `partial_dependence_by_class` and
+`what_if_by_class` share each probability prediction across all classes.
+The [response example](examples/interpretability/responses.py) runs offline.
+
 Explore one question at a time with [`analyze(run)`](docs/prediction-analysis.md#explore-one-question-at-a-time)
 and combine completed results in an [interactive dashboard](examples/interpretability/interactive_prediction_analysis.py).
 

@@ -129,3 +129,147 @@ these results locally, including changes to the target when edits were
 evaluated. To try new inputs, call Python again. The page needs network
 access to load Observable Plot. Use `fragment=True` for a host that renders
 interactive markup.
+
+## Compare queries at fixed context
+
+Use `partial_dependence` to evaluate a common grid across a retained run.
+Use `what_if` for specific combinations of edits. Both score every original
+query with its own prepared predictor, even when an edited feature helped
+select the context. To see how the selection itself would change, run
+`predict_with_context` on the edited queries separately.
+
+```python
+from tfm_toolkit.interpretability import partial_dependence, what_if
+
+curve = partial_dependence(run, {"temperature": [1, 5, 9]})
+print(curve.individual)  # One individual conditional expectation (ICE) curve per query
+print(curve.average)     # Partial dependence (PDP), averaged over query positions
+
+surface = partial_dependence(run, {"temperature": [1, 5, 9], "pressure": [2, 3]})
+print(surface.average.unstack("pressure"))
+
+scenarios = what_if(
+    run, {"temperature only": {"temperature": 5}, "both": {"temperature": 5, "pressure": 2}}
+)
+print(scenarios.predictions)
+print(scenarios.changes)  # Each prediction minus that query's recorded score
+```
+
+In the [offline example](../examples/interpretability/responses.py), setting
+temperature to 5 gives scores of 12 and 27, so the PDP at 5 is 19.5.
+Setting pressure to 2 as well gives 12 and 22. The edited inputs now match,
+but the two queries retain different labeled rows. Inspect `context_positions`
+on either result. These comparisons describe model responses. Edited
+combinations can be unrealistic and do not establish causal effects.
+
+- Create the run with `retain_for_explanation=True`. For classification,
+  pass the same explicit `class_label` to both calls to compare probabilities
+  for one class. Use a deterministic backend that scores rows independently.
+- Rows preserve query order and duplicate index labels. Grid columns follow
+  the supplied order, with the second feature varying fastest. Use distinct,
+  non-missing values on each axis. Each named scenario starts from the
+  original query and replaces only its listed features. For a categorical
+  column, use an existing category. Nullable columns can retain missing
+  cells in scenarios that leave them unchanged. Edits keep the column dtype
+  when it represents the replacement exactly. Edits that need a wider type
+  run separately so they cannot change another scenario's arithmetic.
+  A backend may need to accept a wider numeric type or an object column.
+- Both functions reuse the recorded score for unchanged inputs. A nonfinite
+  regression baseline fails before any new prediction. The default limit
+  of `max_evaluations=10_000` counts all queries times grid points or
+  scenarios, including unchanged inputs. Reduce the grid or raise the
+  limit if necessary.
+- By default, each query runs separately. For a backend that gives the
+  same score regardless of neighboring rows and batch size, try
+  `what_if(run, edits, batch_queries=True)` or pass the same option to
+  `partial_dependence`. This scores one grid point or scenario at a time
+  across queries sharing a prepared predictor and context positions.
+  Batches contain at most 256 rows. A mixed batch keeps unchanged rows
+  to preserve its shape and uses their original scores in the result.
+  A fully unchanged batch needs no call.
+- This option can reduce calls when many queries share a context and
+  there are few edits. With many grid points and few queries it can
+  increase calls. Compare both modes against direct predictions on
+  your backend, especially on GPU.
+
+### Automatic replay
+
+Use `batch_queries="auto"` when prediction depends on the size of the
+batch. The unit of work is one edit for the original group of queries
+sharing a predictor and the same ordered context. A group can exceed 256
+rows. Ensure the backend can score it as it did in the retained run.
+
+| Request within a group | What auto does |
+| --- | --- |
+| At most as many settings as queries | Stream one edited group at a time. |
+| More settings than queries | Identify matching typed replacements once per compatible set, then copy each result to all its named outputs. |
+| No change anywhere in a group | Keep its recorded scores without inference. |
+
+For example, 32 queries and two changes take two predictions in a shared
+context. For one query and 32 scenarios repeating four different edits,
+auto needs at most four predictions. With 32 distinct changes it still
+needs 32 predictions. Combining them into one table could change scores.
+Check parity against direct predictions on the same fitted model. The
+backend must be deterministic and each row must be independent of other
+rows' values. No predictions are cached between requests.
+
+For every class probability, request all classes in one automatic sweep.
+Both functions return a dictionary in retained class order. They have the
+same input validation and evaluation limit as their single-class versions.
+
+```python
+from tfm_toolkit.interpretability import partial_dependence_by_class, what_if_by_class
+
+# classification_run is a retained classifier run with a temperature feature.
+edits = {"cool": {"temperature": 1}, "warm": {"temperature": 9}}
+responses = what_if_by_class(classification_run, edits)
+curves = partial_dependence_by_class(classification_run, {"temperature": [1, 5, 9]})
+for label, result in responses.items():
+    print(label, result.changes, curves[label].average)
+```
+
+For a regression run use `what_if(run, edits, batch_queries="auto")`.
+For a single class supply `class_label` with that same option.
+
+### Reproducibility on a Causilo GPU worker
+
+Check the same edited input twice with the fitted model. If even direct
+predictions vary, start a dedicated Python worker and configure CUDA
+before fitting, retaining predictions or creating any CUDA tensors.
+
+```python
+from tfm_toolkit.backends import Causilo
+
+Causilo.enable_deterministic_cuda()
+backend = Causilo("regression", device="cuda:0", model_version="1.5", use_kv_cache=True)
+# Use this backend for the retained prediction and its subsequent automatic sweeps.
+```
+
+This explicit opt-in sets `CUBLAS_WORKSPACE_CONFIG=:4096:8` and requests
+deterministic PyTorch algorithms for the entire worker. Other operations
+in the worker can slow down or raise. The automatic replay option itself
+leaves process settings alone. Use the same settings and query shape for
+direct checks. Recheck when changing hardware, software or fitted context.
+
+### Check What-if edits before prediction
+
+For a retained regression run with `price` and `paid`, limit prices to
+0–10 and require that each payment fits the proposed price.
+
+```python
+from tfm_toolkit.interpretability import what_if
+
+
+def allowed(rows):
+    return rows["price"].between(0, 10) & rows["paid"].le(rows["price"])
+
+
+offers = {"discount": {"price": 6, "paid": 5}}
+result = what_if(run, offers, batch_queries="auto", validate_edit=allowed)
+```
+
+`what_if` and `what_if_by_class` pass a copy of each fully edited table
+to the check once per scenario. Return a boolean Series in original row
+order with the same index, including repeated labels. A false or missing
+decision or a malformed result rejects the whole request before any new
+prediction. Omitting `validate_edit` leaves domain limits unspecified.
