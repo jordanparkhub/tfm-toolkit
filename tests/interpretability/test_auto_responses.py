@@ -38,6 +38,46 @@ class AutoResponseTests(unittest.TestCase):
         self.backend = BatchRegressor()
         self.predictor = Predictor(backend=self.backend).fit(self.history, self.labels)
 
+    def test_checked_and_scored_edits_preserve_category_codes_and_numeric_width(self):
+        checked, scored = [], []
+
+        class Typed:
+            task = "regression"
+
+            def prepare(self, features, labels):
+                def predict(rows):
+                    scored.append(rows)
+                    return rows.plan.cat.codes.astype(float) + rows.units
+
+                return predict
+
+        def validate(rows):
+            checked.append(rows)
+            return pd.Series(True, index=rows.index)
+
+        table = pd.DataFrame(
+            {
+                "plan": pd.Categorical(
+                    [None, "plus", "basic"], categories=["plus", "basic", "other"], ordered=True
+                ),
+                "units": np.array([1, 2, 3], dtype="uint8"),
+            },
+            index=[5, 5, 7],
+        )
+        fit = Predictor(backend=Typed()).fit(table, pd.Series([0, 1, 2], index=table.index))
+        run = fit.predict_with_context(table, retain_for_explanation=True)
+        scored.clear()
+        edits = {"plan": {"plan": "plus"}, "both": {"plan": "other", "units": 255}}
+        result = what_if(run, edits, validate_edit=validate, batch_queries="auto")
+        np.testing.assert_array_equal(result.predictions, [[1, 257], [2, 257], [3, 257]])
+        self.assertEqual(len(scored), 2)
+        for proposal, actual in zip(checked, scored, strict=True):
+            pd.testing.assert_frame_equal(actual, proposal, check_exact=True)
+            pd.testing.assert_series_equal(actual.dtypes, table.dtypes)
+        checked[0].iloc[0, 1] = 9
+        self.assertEqual(scored[0].iloc[0, 1], 1)
+        pd.testing.assert_frame_equal(run.explanation_inputs.queries, table, check_exact=True)
+
     def test_auto_distinguishes_adjacent_large_unsigned_integers(self):
         class Parity:
             task = "regression"
@@ -200,6 +240,14 @@ class ClassResponseTests(unittest.TestCase):
         self.table = history.iloc[[0, 0]]
         self.run = predictor.predict_with_context(self.table, retain_for_explanation=True)
         self.backend.calls.clear()
+
+    def test_mutating_the_returned_baseline_keeps_retained_probabilities_intact(self):
+        original = self.run.explanation_inputs.probabilities.copy()
+        result = what_if_by_class(self.run, {"two": {"code": 2}})
+        result["a"].original.iloc[0] = 0.99
+        pd.testing.assert_frame_equal(
+            self.run.explanation_inputs.probabilities, original, check_exact=True
+        )
 
     def test_one_call_per_changed_point_for_all_classes(self):
         grid = {"code": [2, 0, 1]}

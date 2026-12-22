@@ -262,10 +262,7 @@ def _check_proposals(
     groups = _edit_groups(queries, list(edits.values()))
     dtypes = {j: dict(signature) for signature, points in groups.items() for j in points}
     for j, (name, edit) in enumerate(edits.items()):
-        rows = queries.copy()
-        for feature, value in edit.items():
-            dtype = dtypes[j].get(feature, queries[feature].dtype)
-            rows[feature] = pd.Series([value] * len(rows), index=rows.index, dtype=dtype)
+        rows = _edited_rows(queries, edit, dtypes[j])
         valid = validate_edit(rows)
         if (
             not isinstance(valid, pd.Series)
@@ -323,6 +320,15 @@ def _same_value(a: object, b: object, *, typed: bool = False) -> bool:
 
 def _edit_dtype(dtype, value):
     """Keep the column type when it represents this edit losslessly."""
+    if isinstance(dtype, np.dtype) and dtype.kind in "iuf":
+        if type(value) is dtype.type or (type(value) is float and dtype == np.dtype(float)):
+            return dtype
+        if (
+            type(value) is int
+            and dtype.kind in "iu"
+            and np.iinfo(dtype).min <= value <= np.iinfo(dtype).max
+        ):
+            return dtype
     try:
         with np.errstate(over="ignore", under="ignore", invalid="ignore"):
             candidate = pd.Series([value], dtype=dtype)
@@ -395,6 +401,21 @@ def _settings(
         yield group[0], group
 
 
+def _edited_rows(source: pd.DataFrame, edit: dict, widened: dict) -> pd.DataFrame:
+    """Make an independent table with the lossless types chosen by _edit_groups."""
+    rows = source.copy()
+    for feature, value in edit.items():
+        dtype = widened.get(feature, source[feature].dtype)
+        if isinstance(dtype, np.dtype) and dtype.kind in "iuf":
+            rows[feature] = np.full(len(rows), value, dtype=dtype)
+        elif isinstance(dtype, pd.CategoricalDtype):
+            code = dtype.categories.get_loc(value)
+            rows[feature] = pd.Categorical.from_codes(np.full(len(rows), code), dtype=dtype)
+        else:
+            rows[feature] = pd.Series([value] * len(rows), index=rows.index, dtype=dtype)
+    return rows
+
+
 def _changed_rows(rows: pd.DataFrame, edit: dict, widened: dict) -> np.ndarray:
     """Compare in the original dtype only after lossless conversion was verified."""
     mask = np.zeros(len(rows), dtype=bool)
@@ -403,6 +424,8 @@ def _changed_rows(rows: pd.DataFrame, edit: dict, widened: dict) -> np.ndarray:
         dtype = field.dtype
         if feature not in widened and isinstance(dtype, np.dtype) and dtype.kind in "iuf":
             mask |= field.to_numpy(copy=False) != np.asarray(value, dtype=dtype)
+        elif feature not in widened and isinstance(dtype, pd.CategoricalDtype):
+            mask |= field.array.codes != dtype.categories.get_loc(value)
         else:
             typed = pd.api.types.is_object_dtype(dtype)
             mask |= np.fromiter(
@@ -433,7 +456,6 @@ def _automatic(
     assert inputs is not None
     queries = inputs.queries
     groups = _edit_groups(queries, edits)
-    fields = {k: queries[k] for k in dict.fromkeys(k for edit in edits for k in edit)}
     probabilities = inputs.probabilities
     if probabilities is None:
         if labels != [None]:
@@ -458,10 +480,7 @@ def _automatic(
                     continue
                 # GPU kernels can depend on batch shape. Keep the exact query
                 # group even when some rows already have the requested values.
-                rows = source.copy()
-                for feature, value in edit.items():
-                    dtype = dtypes.get(feature, fields[feature].dtype)
-                    rows[feature] = pd.Series([value] * len(rows), index=rows.index, dtype=dtype)
+                rows = _edited_rows(source, edit, dtypes)
                 output = predict(rows)
                 if probabilities is None:
                     values = numeric_scores(output, rows.index)[:, None]
@@ -475,7 +494,7 @@ def _automatic(
     for k, label in enumerate(labels):
         yield (
             label,
-            pd.Series(original[:, k], index=queries.index),
+            pd.Series(original[:, k], index=queries.index, copy=True),
             pd.DataFrame(scores[:, :, k], index=queries.index, columns=columns),
         )
 
