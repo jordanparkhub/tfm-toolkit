@@ -1,10 +1,9 @@
 """Explore a retained prediction one question at a time."""
 
-from collections.abc import Hashable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Hashable, Iterable, Mapping, Sequence
 from copy import deepcopy
 from typing import Literal
 
-import numpy as np
 import pandas as pd
 
 from ..core import PredictionRun
@@ -13,6 +12,7 @@ from .context_effects import ContextEffects, _validate_positions, context_effect
 from .counterfactuals import Counterfactual, _search
 from .dashboard import PredictionDashboard, _view
 from .feature_effects import _default_grid, _response, _response_grids, feature_contributions
+from .responses import _selected_what_if
 from .shapley import FeatureShapley
 
 
@@ -42,25 +42,11 @@ class PredictionAnalysis:
         self._scores = {}
         self._removals = None
         self._search = None
+        self._scenarios = None
 
     @property
     def prediction(self) -> float:
         return self._selected.prediction
-
-    def _score(self, rows):
-        # Preserve column dtypes and scalar types (e.g. True vs 1) across batches.
-        schema = tuple(rows.dtypes)
-        keys = [
-            (schema, tuple((type(x), x) for x in row)) for row in rows.itertuples(index=False, name=None)
-        ]
-        try:
-            missing = {key: i for i, key in enumerate(keys) if key not in self._scores}
-        except TypeError:  # Unhashable object-valued cells cannot be cached safely.
-            return self._selected.scores(rows)
-        if missing:
-            batch = rows.iloc[list(missing.values())].reset_index(drop=True)
-            self._scores.update(zip(missing, self._selected.scores(batch)))
-        return np.array([self._scores[key] for key in keys])
 
     def _view(self, **parts):
         return _view(self._selected, self._labels, **parts)
@@ -86,9 +72,23 @@ class PredictionAnalysis:
                 values = _default_grid(column, selected.query[feature].iloc[0])
             if not values:
                 raise ValueError(f"Supply explicit values for feature {feature!r}.")
-        curve = _response(selected, feature, values, score=self._score)
+        curve = _response(selected, feature, values, cache=self._scores)
         self._curves[feature] = curve
         return self._view(curves={feature: curve}, result=curve.copy())
+
+    def what_if(
+        self,
+        scenarios: Mapping[str, Mapping[Hashable, object]],
+        *,
+        max_evaluations: int = 10_000,
+        validate_edit: Callable[[pd.DataFrame], pd.Series] | None = None,
+    ) -> PredictionDashboard:
+        """Compare named scenarios for this query and cache their scores."""
+        result = _selected_what_if(
+            self._selected, scenarios, max_evaluations, validate_edit, self._scores
+        )
+        self._scenarios = result
+        return self._view(scenarios=result, result=deepcopy(result))
 
     def context_effects(self, row_positions: Sequence[int] | None = None) -> PredictionDashboard:
         """Remove selected rows individually. Default to the first eight for bounded replay."""
@@ -122,7 +122,7 @@ class PredictionAnalysis:
             allowed_values,
             max_evaluations,
             top_k,
-            score=self._score,
+            cache=self._scores,
             trace=trace,
         )
         trace.sort(key=lambda item: (len(item.changes), item.distance))
@@ -135,6 +135,7 @@ class PredictionAnalysis:
             attribution=self._attribution,
             curves=self._curves,
             removals=self._removals,
+            scenarios=self._scenarios,
             search=self._search,
         )
 

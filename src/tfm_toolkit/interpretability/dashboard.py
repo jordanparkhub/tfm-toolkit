@@ -68,9 +68,10 @@ class PredictionDashboard:
                 bool(self._data["removals"]),
                 any(item["curve"] for item in self._data["features"]),
                 bool(self._data["search"]),
+                bool(self._data["scenarios"]),
             )
         )
-        height = (90, 440, 550, 850, 850)[panels]
+        height = (90, 440, 550, 850, 850, 1150)[panels]
         return (
             '<iframe title="Interactive prediction analysis" sandbox="allow-scripts" '
             f'style="border:0;width:100%;height:{height}px" srcdoc="'
@@ -79,12 +80,35 @@ class PredictionDashboard:
         )
 
 
-def _view(selected, labels, *, attribution=None, curves=None, removals=None, search=None, result=None):
+def _view(
+    selected,
+    labels,
+    *,
+    attribution=None,
+    curves=None,
+    removals=None,
+    search=None,
+    scenarios=None,
+    result=None,
+):
     curves = curves or {}
     query = selected.query
     ids = {name: str(i) for i, name in enumerate(query.columns)}
     search_data = None
     visible = set(curves)
+    scenario_data = []
+    if scenarios is not None:
+        for j, (name, edits) in enumerate(scenarios.scenarios.items()):
+            visible.update(edits)
+            scenario_data.append(
+                {
+                    "name": name,
+                    "prediction": float(scenarios.predictions.iat[0, j]),
+                    "changes": [
+                        {"feature": ids[k], "value": _display_value(v)} for k, v in edits.items()
+                    ],
+                }
+            )
     if search is not None:
         target, direction, limit, edits, trace = search
         visible.update(name for c in trace for name in c.changes)
@@ -147,6 +171,7 @@ def _view(selected, labels, *, attribution=None, curves=None, removals=None, sea
                 for row in removals.itertuples(index=False)
             ],
             "search": search_data,
+            "scenarios": scenario_data,
         },
         result,
     )

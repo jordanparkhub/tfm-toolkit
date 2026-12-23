@@ -1,6 +1,5 @@
 """Optional local Causilo adapter."""
 
-import os
 from typing import Any, Literal
 
 import pandas as pd
@@ -16,24 +15,6 @@ class Causilo:
             raise ValueError("Causilo task must be 'classification' or 'regression'.")
         self.task = task
         self.model_options = model_options
-
-    @staticmethod
-    def enable_deterministic_cuda() -> None:
-        """Opt a dedicated worker into deterministic CUDA operations before fitting.
-
-        Call once before CUDA initialization. The cuBLAS workspace and PyTorch
-        algorithm settings affect the whole process. They can increase latency
-        and cause unsupported operations to raise. Recheck predictions on the
-        chosen hardware with the same fitted estimator and input shape.
-        """
-        import torch
-
-        if torch.cuda.is_initialized():
-            raise RuntimeError("Start a fresh worker and configure reproducibility before using CUDA.")
-        if os.environ.get("CUBLAS_WORKSPACE_CONFIG", ":4096:8") != ":4096:8":
-            raise RuntimeError("Use a worker with CUBLAS_WORKSPACE_CONFIG=:4096:8 or unset it first.")
-        os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":4096:8"
-        torch.use_deterministic_algorithms(True)
 
     def prepare(self, X_context: pd.DataFrame, y_context: pd.Series) -> PredictBatch:
         if self.task == "classification" and y_context.nunique() < 2:

@@ -8,6 +8,7 @@ import pandas as pd
 
 from ..core import PredictionRun
 from ._prediction import PredictionTarget
+from ._replay import score_edits
 from .shapley import FeatureShapley
 
 
@@ -94,16 +95,14 @@ def feature_response(
     return _response(target, feature, values)
 
 
-def _response(target, feature, values, *, score=None):
+def _response(target, feature, values, *, cache=None):
     query = target.query
     if feature not in query.columns:
         raise ValueError(f"Unknown feature {feature!r}.")
     values = list(values)
     if not values:
         raise ValueError("Supply at least one value to evaluate.")
-    rows = query.iloc[np.zeros(len(values), dtype=int)].reset_index(drop=True)
-    rows[feature] = values
-    scores = target.scores(rows) if score is None else score(rows)
+    scores = score_edits(target, [{feature: value} for value in values], cache)
     return pd.DataFrame({"value": values, "prediction": scores, "change": scores - target.prediction})
 
 

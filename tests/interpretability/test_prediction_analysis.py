@@ -173,7 +173,7 @@ class PredictionAnalysisTests(unittest.TestCase):
             edits = a.counterfactuals(target=15, direction="at_least", allowed_values={"x": [5, 7]})
             self.assertEqual(edits.result.candidates[0].prediction, 19)
             a.dashboard().to_html()
-            self.assertEqual(calls, [[0, 1, 5], [7]])
+            self.assertEqual(calls, [[0], [5], [7]])
             with self.assertRaisesRegex(ValueError, "Unknown feature"):
                 a.feature_response("missing")
 

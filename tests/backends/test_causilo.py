@@ -1,8 +1,7 @@
-import os
 import sys
 import unittest
 from types import SimpleNamespace
-from unittest.mock import Mock, patch
+from unittest.mock import patch
 
 import pandas as pd
 
@@ -15,33 +14,6 @@ class CausiloTests(unittest.TestCase):
         self.X_context = pd.DataFrame({"x": [0, 1]})
         self.y_context = pd.Series([0, 2])
         self.X_query = pd.DataFrame({"x": [2, 3, 4]})
-
-    def test_cuda_reproducibility_requires_explicit_worker_setup(self):
-        torch = Mock()
-        torch.cuda.is_initialized.return_value = False
-        with patch.dict(sys.modules, {"torch": torch}), patch.dict(os.environ):
-            os.environ.pop("CUBLAS_WORKSPACE_CONFIG", None)
-            Causilo("regression", device="cuda")
-            self.assertNotIn("CUBLAS_WORKSPACE_CONFIG", os.environ)
-            torch.use_deterministic_algorithms.assert_not_called()
-            Causilo.enable_deterministic_cuda()
-            self.assertEqual(os.environ["CUBLAS_WORKSPACE_CONFIG"], ":4096:8")
-            torch.use_deterministic_algorithms.assert_called_once_with(True)
-
-    def test_cuda_setup_preserves_running_workers_and_explicit_config(self):
-        torch = Mock()
-        with patch.dict(sys.modules, {"torch": torch}), patch.dict(os.environ):
-            os.environ.pop("CUBLAS_WORKSPACE_CONFIG", None)
-            torch.cuda.is_initialized.return_value = True
-            with self.assertRaisesRegex(RuntimeError, "fresh worker"):
-                Causilo.enable_deterministic_cuda()
-            self.assertNotIn("CUBLAS_WORKSPACE_CONFIG", os.environ)
-            torch.cuda.is_initialized.return_value = False
-            os.environ["CUBLAS_WORKSPACE_CONFIG"] = ":16:8"
-            with self.assertRaisesRegex(RuntimeError, "CUBLAS_WORKSPACE_CONFIG"):
-                Causilo.enable_deterministic_cuda()
-            self.assertEqual(os.environ["CUBLAS_WORKSPACE_CONFIG"], ":16:8")
-            torch.use_deterministic_algorithms.assert_not_called()
 
     def test_causilo_adapter_uses_context_labels_and_options(self):
         fitted = []

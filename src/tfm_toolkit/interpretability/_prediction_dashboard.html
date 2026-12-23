@@ -48,6 +48,13 @@
       </label>
       <p id="toolkit-view-context-summary" class="analysis-space tabular-nums" aria-live="polite"></p>
     </section>
+    <section class="analysis-cell" id="toolkit-view-scenarios">
+      <h3>What-if</h3>
+      <label class="form-label">Scenario
+        <select class="form-select" id="toolkit-view-scenario"></select>
+      </label>
+      <p id="toolkit-view-scenario-summary" aria-live="polite"></p>
+    </section>
     <section class="analysis-cell" id="toolkit-view-search">
       <h3>Counterfactuals</h3>
       <label class="form-label"><span>Target <span id="toolkit-view-unit"></span></span>
@@ -91,7 +98,7 @@ const hasEffects = data.baseline !== null;
 const hasCurve = responseFeatures.length > 0;
 const hasContext = data.removals.length > 0;
 for (const [id, visible] of [["contributions",hasEffects],["curve",hasCurve],
-                             ["context-plot",hasContext],["search",!!search]]) {
+                             ["context-plot",hasContext],["scenarios",data.scenarios.length > 0],["search",!!search]]) {
   const panel = element(id).closest("section");
   if (!visible) panel.hidden = true;
 }
@@ -252,6 +259,18 @@ function selectFeature(name, value) {
   valueSelect.value = selected;
 }
 
+const scenarioSelect = element("scenario");
+options(scenarioSelect, data.scenarios.map((s,i) => [i,s.name]));
+function updateScenario() {
+  const s = data.scenarios[scenarioSelect.value];
+  if (s) element("scenario-summary").textContent = changeLabel(s) + " · "
+    + format(s.prediction) + " (" + delta(s.prediction - data.prediction) + ")";
+}
+scenarioSelect.addEventListener("change", () => {
+  updateScenario();
+  save();
+});
+
 function restore(state) {
   const saved = state?.privateContent ?? {};
   if (search) {
@@ -263,6 +282,8 @@ function restore(state) {
   }
   selectFeature(saved.feature, saved.value);
   if (data.removals.some(row => row.row === Number(saved.row))) rowSelect.value = saved.row;
+  if (data.scenarios[saved.scenario]) scenarioSelect.value = saved.scenario;
+  updateScenario();
   if (candidates[saved.candidate]) candidateSelect.value = saved.candidate;
 }
 
@@ -274,7 +295,7 @@ updateCandidate();
 function save() {
   window.openai?.setWidgetState?.({
     privateContent:{target,feature:feature?.name,value:points[selected]?.value,row:rowSelect.value,
-      candidate:candidateSelect.value}
+      candidate:candidateSelect.value,scenario:scenarioSelect.value}
   })?.catch(() => {});
 }
 threshold.addEventListener("input", () => {

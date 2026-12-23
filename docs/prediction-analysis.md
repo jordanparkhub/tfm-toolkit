@@ -179,23 +179,17 @@ combinations can be unrealistic and do not establish causal effects.
   of `max_evaluations=10_000` counts all queries times grid points or
   scenarios, including unchanged inputs. Reduce the grid or raise the
   limit if necessary.
-- By default, each query runs separately. For a backend that gives the
-  same score regardless of neighboring rows and batch size, try
-  `what_if(run, edits, batch_queries=True)` or pass the same option to
-  `partial_dependence`. This scores one grid point or scenario at a time
-  across queries sharing a prepared predictor and context positions.
-  Batches contain at most 256 rows. A mixed batch keeps unchanged rows
-  to preserve its shape and uses their original scores in the result.
-  A fully unchanged batch needs no call.
-- This option can reduce calls when many queries share a context and
-  there are few edits. With many grid points and few queries it can
-  increase calls. Compare both modes against direct predictions on
-  your backend, especially on GPU.
+- The default `batch_queries="auto"` preserves the original group size
+  and row order for each edit. This assumes predictions are independent
+  of other rows' feature values. For models sensitive to batch size or
+  position, keep this default.
+- For batch-invariant backends, `True` splits large groups into blocks of
+  up to 256 queries per edit. `False` packs up to 256 edits for one query
+  into a call. Check agreement with the default before using either option.
 
 ### Automatic replay
 
-Use `batch_queries="auto"` when prediction depends on the size of the
-batch. The unit of work is one edit for the original group of queries
+The unit of work is one edit for the original group of queries
 sharing a predictor and the same ordered context. A group can exceed 256
 rows. Ensure the backend can score it as it did in the retained run.
 
@@ -211,7 +205,7 @@ auto needs at most four predictions. With 32 distinct changes it still
 needs 32 predictions. Combining them into one table could change scores.
 Check parity against direct predictions on the same fitted model. The
 backend must be deterministic and each row must be independent of other
-rows' values. No predictions are cached between requests.
+rows' values. Standalone calls do not share a cache.
 
 For every class probability, request all classes in one automatic sweep.
 Both functions return a dictionary in retained class order. They have the
@@ -231,25 +225,23 @@ for label, result in responses.items():
 For a regression run use `what_if(run, edits, batch_queries="auto")`.
 For a single class supply `class_label` with that same option.
 
-### Reproducibility on a Causilo GPU worker
-
-Check the same edited input twice with the fitted model. If even direct
-predictions vary, start a dedicated Python worker and configure CUDA
-before fitting, retaining predictions or creating any CUDA tensors.
+### Compare scenarios for one prediction
 
 ```python
-from tfm_toolkit.backends import Causilo
+from tfm_toolkit.interpretability import analyze
 
-Causilo.enable_deterministic_cuda()
-backend = Causilo("regression", device="cuda:0", model_version="1.5", use_kv_cache=True)
-# Use this backend for the retained prediction and its subsequent automatic sweeps.
+session = analyze(run, query_position=0)
+session.feature_response("temperature", [5, 9])
+offers = session.what_if({"cool": {"temperature": 5}, "warm": {"temperature": 9}})
+print(offers.result.changes)
+session.dashboard()
 ```
 
-This explicit opt-in sets `CUBLAS_WORKSPACE_CONFIG=:4096:8` and requests
-deterministic PyTorch algorithms for the entire worker. Other operations
-in the worker can slow down or raise. The automatic replay option itself
-leaves process settings alone. Use the same settings and query shape for
-direct checks. Recheck when changing hardware, software or fitted context.
+For a classifier, pass `class_label` to `analyze`. The session reuses scores
+across feature responses, named scenarios and counterfactual search.
+The latest set of scenarios appears in the dashboard. Each distinct edit
+can require one prediction over the selected query's entire context group.
+The session budget counts scenarios for the selected query.
 
 ### Check What-if edits before prediction
 

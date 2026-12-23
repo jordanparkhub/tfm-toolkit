@@ -4,7 +4,7 @@ import pandas as pd
 
 from tfm_toolkit import Predictor
 from tfm_toolkit.context_engineering import NearestContext
-from tfm_toolkit.interpretability import partial_dependence, what_if
+from tfm_toolkit.interpretability import analyze, partial_dependence, what_if
 
 
 class DemoRegressor:
@@ -42,9 +42,8 @@ if __name__ == "__main__":
     print(scenarios.predictions)
     print(scenarios.changes)
 
-    # The demo scores rows independently. Only queries with matching
-    # predictors and contexts can share a batch.
-    packed = what_if(run, scenarios.scenarios, batch_queries=True)
+    # The demo scores rows independently. Pack edits for each query.
+    packed = what_if(run, scenarios.scenarios, batch_queries=False)
     pd.testing.assert_frame_equal(packed.predictions, scenarios.predictions)
 
     # Both names request the same edit. Reuse is local to each original context.
@@ -55,5 +54,7 @@ if __name__ == "__main__":
         automatic.predictions["same as first"],
         check_names=False,
     )
-    auto_curve = partial_dependence(run, {"temperature": [1, 5, 9]}, batch_queries="auto")
-    pd.testing.assert_frame_equal(auto_curve.individual, curve.individual)
+    session = analyze(run, query_position=0)
+    session.feature_response("temperature", [1, 5, 9])
+    offers = session.what_if(scenarios.scenarios)
+    pd.testing.assert_frame_equal(offers.result.changes, scenarios.changes.iloc[:1])

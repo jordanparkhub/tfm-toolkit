@@ -70,7 +70,9 @@ class ResponseTests(unittest.TestCase):
             np.testing.assert_allclose(result.individual.iloc[i], curve["prediction"])
 
     def test_cartesian_grid_preserves_order_and_unedited_columns(self):
-        result = partial_dependence(self.run, {"plan": ["plus", "basic"], "x": [9, 1]})
+        result = partial_dependence(
+            self.run, {"plan": ["plus", "basic"], "x": [9, 1]}, batch_queries=False
+        )
         grid = pd.MultiIndex.from_product([["plus", "basic"], [9, 1]], names=["plan", "x"])
         pd.testing.assert_index_equal(result.individual.columns, grid)
         pd.testing.assert_index_equal(result.average.index, grid)
@@ -81,7 +83,9 @@ class ResponseTests(unittest.TestCase):
         pd.testing.assert_frame_equal(self.run.explanation_inputs.queries, self.queries)
 
     def test_scenarios_are_independent_and_changes_use_recorded_baseline(self):
-        result = what_if(self.run, {"joint": {"x": 2, "plan": "plus"}, "z only": {"z": 1}})
+        result = what_if(
+            self.run, {"joint": {"x": 2, "plan": "plus"}, "z only": {"z": 1}}, batch_queries=False
+        )
         self.assertEqual(self.backend.preparations, 2)
         self.assertEqual([len(b) for b in self.backend.batches], [2, 2])
         self.assertEqual(result.context_positions, self.run.context_positions)
@@ -280,7 +284,7 @@ class ResponseTests(unittest.TestCase):
         result = what_if(run, edits, max_evaluations=514, batch_queries=True)
         self.assertEqual([len(b) for b in self.backend.batches], [256, 1])
         self.assertEqual(result.changes.values.tolist(), [[2, 0]] * 257)
-        direct = what_if(run, edits)
+        direct = what_if(run, edits, batch_queries=False)
         self.assertEqual(len(self.backend.batches), 259)
         pd.testing.assert_frame_equal(result.changes, direct.changes)
 
@@ -352,10 +356,14 @@ class ResponseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "max_evaluations"):
             what_if(self.run, {"change": {"x": 1}}, max_evaluations=1)
         self.assertEqual(self.backend.batches, [])
-        result = partial_dependence(self.run, {"x": range(257)}, max_evaluations=514)
+        result = partial_dependence(
+            self.run, {"x": range(257)}, max_evaluations=514, batch_queries=False
+        )
         self.assertEqual([len(b) for b in self.backend.batches], [256, 256])
         np.testing.assert_allclose(result.individual.iloc[:, -1], [522, 869])
         self.backend.batches.clear()
-        result = partial_dependence(self.run, {"x": range(10, 267)}, max_evaluations=514)
+        result = partial_dependence(
+            self.run, {"x": range(10, 267)}, max_evaluations=514, batch_queries=False
+        )
         self.assertEqual([len(b) for b in self.backend.batches], [256, 1, 256, 1])
         np.testing.assert_allclose(result.individual.iloc[:, -1], [542, 899])

@@ -11,6 +11,7 @@ import pandas as pd
 
 from ..core import PredictionRun
 from ._prediction import PredictionTarget
+from ._replay import score_edits
 
 
 @dataclass(frozen=True)
@@ -46,7 +47,7 @@ def counterfactuals(
 
 
 def _search(
-    outcome, target, direction, allowed_values, max_evaluations, top_k, *, score=None, trace=None
+    outcome, target, direction, allowed_values, max_evaluations, top_k, *, cache=None, trace=None
 ):
     if direction not in ("at_least", "at_most"):
         raise ValueError("Choose direction='at_least' or 'at_most'.")
@@ -87,12 +88,7 @@ def _search(
         batch = list(islice(grid, min(remaining, 256)))
         if not batch:
             break
-        rows = query.iloc[np.zeros(len(batch), dtype=int)].reset_index(drop=True)
-        for feature in choices:
-            if any(feature in changes for changes, _ in batch):
-                original = query[feature].iloc[0]
-                rows[feature] = [changes.get(feature, original) for changes, _ in batch]
-        scores = outcome.scores(rows) if score is None else score(rows)
+        scores = score_edits(outcome, [changes for changes, _ in batch], cache)
         for (changes, distance), value in zip(batch, scores):
             candidate = Counterfactual(changes, float(value), distance)
             if trace is not None:

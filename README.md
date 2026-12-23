@@ -104,8 +104,8 @@ underlying attribution method.
 
 [Compare queries at fixed context](docs/prediction-analysis.md#compare-queries-at-fixed-context)
 with `partial_dependence` for individual curves and their average or `what_if`
-for named input edits. Set `batch_queries="auto"` to keep each prepared
-query group intact. For a classifier, `partial_dependence_by_class` and
+for named input edits. Both preserve query groups by default. Use
+`analyze(run, query_position=0).what_if(edits)` to explore scenarios for one prediction. For a classifier, `partial_dependence_by_class` and
 `what_if_by_class` share each probability prediction across all classes.
 The [response example](examples/interpretability/responses.py) runs offline.
 
